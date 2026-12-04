@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.6
+// @version      2.0.7
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -59,6 +59,7 @@
 
     const stateTTLMs = 30 * 60 * 1000; // 30 minutes
     const domWaitTimeoutMs = 8000; // 8 seconds
+    const earnDomWaitTimeoutMs = 15000; // 15 seconds for /earn cold load
 
     const startBtn = true;
     const startBtnText = 'Start Tasks';
@@ -68,6 +69,8 @@
     const searchParamKey = 'param';
     const stateKey = 'rewards_task_state_v2';
     const exploreAttemptsKey = 'rewards_explore_attempts_v2';
+    const runLogsKey = 'rewards_run_logs_v1';
+    const maxStoredRuns = 3;
 
     const currentYear = new Date().getFullYear();
 
@@ -226,6 +229,29 @@
                 margin: 0 !important;
             }
 
+            #reward-log-modal {
+                position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+                z-index: 100000; display: flex; align-items: center; justify-content: center;
+                font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            }
+            .reward-log-box {
+                width: 92%; max-width: 640px; max-height: 80vh; padding: 20px;
+                background: rgba(255, 255, 255, 0.96); color: #1a1a1a;
+                border-radius: 20px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+                display: flex; flex-direction: column;
+            }
+            .reward-log-box h2 { margin: 0; font-size: 18px; font-weight: 600; color: #0078d4; }
+            .reward-log-pre {
+                flex: 1; overflow: auto; background: #111827; color: #e5e7eb;
+                padding: 12px; border-radius: 12px; font-size: 12px; line-height: 1.5;
+                white-space: pre-wrap; word-break: break-word; margin: 12px 0;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            }
+            .reward-log-actions { display: flex; gap: 8px; justify-content: flex-end; }
+            .reward-task-btn.secondary { background: #6b7280; box-shadow: 0 4px 12px rgba(107, 114, 128, 0.25); }
+            .reward-task-btn.secondary:hover { background: #4b5563; }
+
             @media screen and (max-width: 768px) {
                 #reward-task-start {
                     bottom: calc(76px + env(safe-area-inset-bottom)) !important;
@@ -243,6 +269,65 @@
     const getTodayString = () => {
         const d = new Date();
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    const formatTime = (date = new Date()) => {
+        return [
+            String(date.getHours()).padStart(2, '0'),
+            String(date.getMinutes()).padStart(2, '0'),
+            String(date.getSeconds()).padStart(2, '0'),
+        ].join(':');
+    };
+
+    const formatDateTime = (date = new Date()) => {
+        const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        return `${ymd} ${formatTime(date)}`;
+    };
+
+    const getRunLogs = () => {
+        const raw = GM_getValue(runLogsKey, []);
+        return Array.isArray(raw) ? raw : [];
+    };
+
+    const startRunLog = (mode, autoRun) => {
+        const runs = getRunLogs();
+        runs.push({
+            id: String(Date.now()),
+            startedAt: formatDateTime(),
+            mode,
+            autoRun: Boolean(autoRun),
+            entries: [`${formatTime()} [start] mode=${mode} autoRun=${Boolean(autoRun)} url=${location.hostname}${location.pathname}`],
+        });
+        while (runs.length > maxStoredRuns) {
+            runs.shift();
+        }
+        GM_setValue(runLogsKey, runs);
+    };
+
+    const appendRunLog = (tag, message) => {
+        console.log('[Rewards Script]', `[${tag}]`, message);
+        const runs = getRunLogs();
+        if (runs.length === 0) return;
+        const current = runs[runs.length - 1];
+        if (!Array.isArray(current.entries)) {
+            current.entries = [];
+        }
+        if (current.entries.length < 60) {
+            current.entries.push(`${formatTime()} [${tag}] ${message}`);
+            GM_setValue(runLogsKey, runs);
+        }
+    };
+
+    const formatAllRunLogs = () => {
+        const runs = getRunLogs();
+        if (runs.length === 0) {
+            return 'No run logs recorded yet.';
+        }
+        return runs.slice().reverse().map((run, idx) => {
+            const header = `=== Run #${runs.length - idx}: ${run.startedAt} (mode=${run.mode}, autoRun=${run.autoRun}) ===`;
+            const lines = Array.isArray(run.entries) ? run.entries : [];
+            return [header, ...lines].join('\n');
+        }).join('\n\n');
     };
 
     const isMobileDevice = () => {
@@ -733,6 +818,9 @@
         document.body.appendChild(root);
 
         btnStop.onclick = () => {
+            if (loadState()) {
+                appendRunLog('stop', 'Stopped by user (card button)');
+            }
             stop();
             removeTaskCard();
         };
@@ -783,6 +871,83 @@
                 onFinish();
             });
         }
+    };
+
+    const showRunLogsModal = () => {
+        const existing = document.getElementById('reward-log-modal');
+        if (existing) existing.remove();
+
+        const formattedText = formatAllRunLogs();
+        console.log('[Rewards Script] Run Logs:\n' + formattedText);
+
+        const modal = document.createElement('div');
+        modal.id = 'reward-log-modal';
+
+        const box = document.createElement('div');
+        box.className = 'reward-log-box';
+
+        const title = document.createElement('h2');
+        title.textContent = `Rewards Run Logs (Last ${maxStoredRuns})`;
+
+        const pre = document.createElement('pre');
+        pre.className = 'reward-log-pre';
+        pre.textContent = formattedText;
+
+        const actions = document.createElement('div');
+        actions.className = 'reward-log-actions';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'reward-task-btn';
+        copyBtn.textContent = 'Copy';
+        copyBtn.onclick = async () => {
+            const textToCopy = pre.textContent || '';
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(textToCopy);
+                } else {
+                    throw new Error('Clipboard API unavailable');
+                }
+            } catch (_) {
+                const ta = document.createElement('textarea');
+                ta.value = textToCopy;
+                ta.style.cssText = 'position: fixed; opacity: 0; pointer-events: none;';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                } catch (__) {}
+                ta.remove();
+            }
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => {
+                copyBtn.textContent = 'Copy';
+            }, 1500);
+        };
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'reward-task-btn secondary';
+        clearBtn.textContent = 'Clear';
+        clearBtn.onclick = () => {
+            GM_setValue(runLogsKey, []);
+            pre.textContent = 'No run logs recorded yet.';
+        };
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'reward-task-btn warning';
+        closeBtn.textContent = 'Close';
+        closeBtn.onclick = () => modal.remove();
+
+        modal.onclick = e => {
+            if (e.target === modal) modal.remove();
+        };
+
+        actions.append(copyBtn, clearBtn, closeBtn);
+        box.append(title, pre, actions);
+        modal.appendChild(box);
+        document.body.appendChild(modal);
     };
 
     const syncStartButton = () => {
@@ -839,6 +1004,7 @@
 
     const finishTask = (state, { progressText, statusText, delayText = '' }) => {
         const shouldAutoClose = Boolean(state && state.autoRun);
+        appendRunLog('finish', `${progressText} | ${statusText} | autoClose=${shouldAutoClose}`);
         stop();
         showTaskCard({
             progressText,
@@ -854,6 +1020,7 @@
         GM_setValue(countKey, 0);
         const state = createInitialState(mode, autoRun);
         saveState(state);
+        startRunLog(mode, autoRun);
         syncStartButton();
 
         if (isRewardsHost && location.pathname.startsWith('/dashboard')) {
@@ -884,6 +1051,7 @@
 
     const advanceToKeepEarningOrSearches = state => {
         if (state.mode !== 'daily_only' && state.searchCount < searchTimes) {
+            appendRunLog('search', `Starting regular searches from ${state.searchCount}/${searchTimes}`);
             state.phase = 'run_searches';
             saveState(state);
             triggerRegularSearch(state);
@@ -1001,6 +1169,7 @@
         if (!loadState()) return; // Stopped by user
 
         if (!loggedIn) {
+            appendRunLog('dashboard', 'Login check failed');
             finishTask(state, {
                 progressText: 'Stopped',
                 statusText: 'Not logged in',
@@ -1010,6 +1179,7 @@
         }
 
         if (state.mode === 'search_only') {
+            appendRunLog('dashboard', 'Login verified; mode=search_only -> bing.com');
             state.phase = 'run_searches';
             saveState(state);
             location.href = `${searchHost}/`;
@@ -1023,7 +1193,7 @@
         if (!loadState()) return;
 
         const dailySetCards = collectActionableLinkElements('daily set');
-        console.log('[Rewards Script] Found Daily set:', dailySetCards.length);
+        appendRunLog('dashboard', `DailySet=${dailySetCards.length}${dailySetCards.length ? ' [' + dailySetCards.map(c => c.title).join(', ') + ']' : ''}`);
 
         if (dailySetCards.length > 0) {
             state.phase = 'run_daily_set';
@@ -1055,17 +1225,19 @@
 
         let hydrated = await waitForCondition(
             () => sectionHasCards('explore on bing') && sectionHasCards('keep earning'),
-            domWaitTimeoutMs
+            earnDomWaitTimeoutMs
         );
-        if (!hydrated && loadState()) {
+        const bothReady = Boolean(hydrated);
+        if (!bothReady && loadState()) {
             hydrated = await waitForCondition(
                 () => sectionHasCards('explore on bing') || sectionHasCards('keep earning'),
-                2000
+                3000
             );
         }
         if (!loadState()) return;
 
         if (!hydrated && !isEarnLoggedInDom()) {
+            appendRunLog('earn', 'Earn page unavailable');
             finishTask(state, {
                 progressText: 'Stopped',
                 statusText: 'Earn page unavailable',
@@ -1079,7 +1251,13 @@
 
         const exploreItems = collectExploreCards();
         const keepEarningCards = collectActionableLinkElements('keep earning');
-        console.log('[Rewards Script] Found Explore:', exploreItems.length, 'Keep earning:', keepEarningCards.length);
+        appendRunLog(
+            'earn',
+            `bothReady=${bothReady} exploreDom=${sectionHasCards('explore on bing')} keepDom=${sectionHasCards('keep earning')} foundExplore=${exploreItems.length} foundKeep=${keepEarningCards.length}`
+        );
+        if (exploreItems.length > 0) {
+            appendRunLog('earn', 'Explore queue: ' + exploreItems.map(item => `"${item.title}" -> "${item.keyword}"`).join('; '));
+        }
 
         state.exploreQueue = exploreItems;
         state.exploreTotal = exploreItems.length;
@@ -1106,12 +1284,12 @@
             delayText: 'Please wait',
         });
 
-        await waitForCondition(() => sectionHasCards('keep earning'), domWaitTimeoutMs);
+        await waitForCondition(() => sectionHasCards('keep earning'), earnDomWaitTimeoutMs);
         await sleep(1000);
         if (!loadState()) return;
 
         const keepEarningCards = collectActionableLinkElements('keep earning');
-        console.log('[Rewards Script] Found Keep earning:', keepEarningCards.length);
+        appendRunLog('keep', `KeepEarning=${keepEarningCards.length}${keepEarningCards.length ? ' [' + keepEarningCards.map(c => c.title).join(', ') + ']' : ''}`);
 
         await runKeepEarningFromDom(state, keepEarningCards);
     };
@@ -1122,6 +1300,7 @@
             advanceToKeepEarningOrSearches(state);
             return;
         }
+        appendRunLog('explore', `${current.index}/${state.exploreTotal} "${current.title}" -> "${current.keyword}"`);
         recordExploreAttempt(current.title);
         state.searchCount += 1;
         state.phase = 'run_explore_search';
@@ -1162,6 +1341,7 @@
         }
 
         if (state.searchCount >= searchTimes) {
+            appendRunLog('search', `Completed ${state.searchCount}/${searchTimes} searches`);
             const finalDwell = randomInt(clickTaskDelaySecondsMin, clickTaskDelaySecondsMax);
             pretendHuman();
             showTaskCard({
@@ -1230,7 +1410,7 @@
         if (!loadState()) return;
 
         if (!claimCardBtn) {
-            console.log('[Rewards Script] No pending claim points found');
+            appendRunLog('claim', 'No pending claim points found');
             finishTask(state, {
                 progressText: 'All Done',
                 statusText: 'Completed (No pending points)',
@@ -1243,7 +1423,7 @@
 
         const latestCardBtn = findReadyToClaimButton() || claimCardBtn;
         const pendingPoints = getPendingClaimPoints(latestCardBtn);
-        console.log('[Rewards Script] Ready to claim points:', pendingPoints);
+        appendRunLog('claim', `Ready to claim points: ${pendingPoints}`);
 
         showTaskCard({
             progressText: `+${pendingPoints} pts`,
@@ -1261,11 +1441,11 @@
             claimActionBtn = await waitForCondition(findClaimActionButton, 2000, 250);
             if (!loadState()) return;
             if (claimActionBtn) break;
-            console.log('[Rewards Script] Claim drawer retry attempt:', attempt);
+            appendRunLog('claim', `Claim drawer retry attempt: ${attempt}`);
         }
 
         if (!claimActionBtn) {
-            console.log('[Rewards Script] Claim button unavailable after retries');
+            appendRunLog('claim', 'Claim button unavailable after retries');
             finishTask(state, {
                 progressText: 'All Done',
                 statusText: 'Completed (Claim button unavailable)',
@@ -1277,14 +1457,14 @@
         if (!loadState()) return;
 
         triggerReactPress(claimActionBtn, false);
-        console.log('[Rewards Script] Clicked Claim points button');
+        appendRunLog('claim', 'Clicked Claim points button');
         await sleep(2500);
         if (!loadState()) return;
 
         const stillThere = findClaimActionButton();
         if (stillThere) {
             triggerReactPress(stillThere, false);
-            console.log('[Rewards Script] Retried Claim points button');
+            appendRunLog('claim', 'Retried Claim points button');
             await sleep(2500);
             if (!loadState()) return;
         }
@@ -1306,7 +1486,11 @@
         GM_registerMenuCommand('Start Tasks', () => start());
         GM_registerMenuCommand('Start Daily & Claim Only', () => start('daily_only'));
         GM_registerMenuCommand('Start Searches Only', () => start('search_only'));
+        GM_registerMenuCommand('View Run Logs', () => showRunLogsModal());
         GM_registerMenuCommand('Stop', () => {
+            if (loadState()) {
+                appendRunLog('stop', 'Stopped by user (menu)');
+            }
             stop();
             removeTaskCard();
         });
