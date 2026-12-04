@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.3
+// @version      2.0.4
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -1219,6 +1219,20 @@
         });
     };
 
+    const findClaimActionButton = () => {
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        for (const dialog of dialogs) {
+            const buttons = dialog.querySelectorAll('button');
+            for (const btn of buttons) {
+                if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+                if (/claim points/i.test(normalizeText(btn.textContent))) {
+                    return btn;
+                }
+            }
+        }
+        return null;
+    };
+
     const handleClaimPhase = async state => {
         if (!isRewardsHost || !location.pathname.startsWith('/dashboard')) {
             location.href = rewardsDashboardUrl;
@@ -1234,7 +1248,7 @@
         const claimCardBtn = await waitForCondition(() => {
             const btn = findReadyToClaimButton();
             return btn && getPendingClaimPoints(btn) > 0 ? btn : null;
-        }, domWaitTimeoutMs);
+        }, 12000);
         if (!loadState()) return;
 
         if (!claimCardBtn) {
@@ -1246,10 +1260,11 @@
             return;
         }
 
-        await sleep(500);
+        await sleep(1500);
         if (!loadState()) return;
 
-        const pendingPoints = getPendingClaimPoints(claimCardBtn);
+        const latestCardBtn = findReadyToClaimButton() || claimCardBtn;
+        const pendingPoints = getPendingClaimPoints(latestCardBtn);
         console.log('[Rewards Script] Ready to claim points:', pendingPoints);
 
         showTaskCard({
@@ -1259,25 +1274,20 @@
             passThrough: true,
         });
 
-        triggerReactPress(claimCardBtn, false);
-
-        const claimActionBtn = await waitForCondition(() => {
-            const dialogs = document.querySelectorAll('[role="dialog"]');
-            for (const dialog of dialogs) {
-                const buttons = dialog.querySelectorAll('button');
-                for (const btn of buttons) {
-                    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
-                    if (/claim points/i.test(normalizeText(btn.textContent))) {
-                        return btn;
-                    }
-                }
+        let claimActionBtn = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            const freshCardBtn = findReadyToClaimButton();
+            if (freshCardBtn) {
+                triggerReactPress(freshCardBtn, false);
             }
-            return null;
-        }, 5000, 250);
-
-        if (!loadState()) return;
+            claimActionBtn = await waitForCondition(findClaimActionButton, 2000, 250);
+            if (!loadState()) return;
+            if (claimActionBtn) break;
+            console.log('[Rewards Script] Claim drawer retry attempt:', attempt);
+        }
 
         if (!claimActionBtn) {
+            console.log('[Rewards Script] Claim button unavailable after retries');
             finishTask(state, {
                 progressText: 'All Done',
                 statusText: 'Completed (Claim button unavailable)',
@@ -1285,9 +1295,21 @@
             return;
         }
 
+        await sleep(500);
+        if (!loadState()) return;
+
         triggerReactPress(claimActionBtn, false);
         console.log('[Rewards Script] Clicked Claim points button');
-        await sleep(3000);
+        await sleep(2500);
+        if (!loadState()) return;
+
+        const stillThere = findClaimActionButton();
+        if (stillThere) {
+            triggerReactPress(stillThere, false);
+            console.log('[Rewards Script] Retried Claim points button');
+            await sleep(2500);
+            if (!loadState()) return;
+        }
 
         const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close"], [role="dialog"] button[slot="close"]');
         if (closeBtn) {
