@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.7
+// @version      2.0.8
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -44,11 +44,13 @@
     const searchHost = 'https://www.bing.com';
     const rewardsDashboardUrl = 'https://rewards.bing.com/dashboard';
     const rewardsEarnUrl = 'https://rewards.bing.com/earn';
+    const exploreEntryUrl = 'https://www.bing.com/?form=ML2PCR&OCID=ML2PCR&PUBL=RewardsDO&CREA=ML2PCR&PC=ML2PCR&rwAutoFlyout=exb';
 
     const searchTimes = 30; // Total number of searches (PC and Mobile)
     const searchDelaySecondsMin = 15;
     const searchDelaySecondsMax = 30;
     const searchDelaySecondsFirst = 3;
+    const exploreEntryDelaySeconds = 3;
     const clickTaskDelaySecondsMin = 5;
     const clickTaskDelaySecondsMax = 8;
     const closeTaskCardDelaySeconds = 5;
@@ -554,11 +556,12 @@
         const items = [];
         for (const card of cards) {
             if (!isCardActionable(card)) continue;
-            const { title, description } = getCardDetails(card);
+            const { title, description, href } = getCardDetails(card);
             if (!title) continue;
             items.push({
                 title,
                 description,
+                entryUrl: isAllowedBingUrl(href) ? href : exploreEntryUrl,
                 keyword: resolveExploreKeyword(title, description),
             });
         }
@@ -1037,11 +1040,13 @@
     const advanceToExploreOrNext = state => {
         if (state.exploreQueue.length > 0) {
             const next = state.exploreQueue.shift();
+            state.phase = 'run_explore_entry';
             state.currentExplore = {
                 ...next,
                 index: state.exploreTotal - state.exploreQueue.length,
             };
-            executeExploreSearch(state);
+            saveState(state);
+            location.href = next.entryUrl || exploreEntryUrl;
             return;
         }
         state.phase = 'run_keep_earning';
@@ -1294,6 +1299,24 @@
         await runKeepEarningFromDom(state, keepEarningCards);
     };
 
+    const handleExploreEntryPage = state => {
+        if (!isBingHost || !state.currentExplore) {
+            advanceToKeepEarningOrSearches(state);
+            return;
+        }
+        const index = state.currentExplore.index || 1;
+        showTaskCard({
+            progressText: `Explore ${index} / ${state.exploreTotal}`,
+            statusText: `Preparing: ${state.currentExplore.title}`,
+            delaySeconds: exploreEntryDelaySeconds,
+            onFinish: () => {
+                const latest = loadState();
+                if (!latest) return;
+                executeExploreSearch(latest);
+            },
+        });
+    };
+
     const executeExploreSearch = state => {
         const current = state.currentExplore;
         if (!current) {
@@ -1519,6 +1542,9 @@
                     return; // Child tab opened by GM_openInTab; master tab on /dashboard manages progression
                 }
                 handleCollectDashboard(activeState);
+                break;
+            case 'run_explore_entry':
+                handleExploreEntryPage(activeState);
                 break;
             case 'run_explore_search':
                 handleExploreSearchPage(activeState);
