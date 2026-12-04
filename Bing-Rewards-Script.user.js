@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.1
+// @version      2.0.2
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -18,6 +18,7 @@
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
 // @grant        GM_openInTab
+// @grant        window.close
 // ==/UserScript==
 
 (function () {
@@ -44,6 +45,7 @@
     const clickTaskDelaySecondsMin = 5;
     const clickTaskDelaySecondsMax = 8;
     const closeTaskCardDelaySeconds = 5;
+    const autoCloseTabDelaySeconds = 15;
 
     const searchSafeDelayTimes = 4;
     const searchSafeDelaySeconds = 0 * 60;
@@ -293,8 +295,9 @@
         GM_setValue(stateKey, state);
     };
 
-    const createInitialState = mode => ({
+    const createInitialState = (mode, autoRun = false) => ({
         mode,
+        autoRun: Boolean(autoRun),
         phase: 'collect_dashboard',
         dailySetQueue: [],
         dailySetTotal: 0,
@@ -674,6 +677,7 @@
         delayText = '',
         delaySeconds = 0,
         isCompleted = false,
+        autoClose = false,
         passThrough = false,
         onFinish = null,
     }) => {
@@ -706,9 +710,12 @@
         </div>`;
         document.body.insertAdjacentHTML('beforeend', html);
 
+        const defaultCompletedDelayText = (autoClose && autoCloseTabDelaySeconds > 0)
+            ? `Closing tab in ${autoCloseTabDelaySeconds}s`
+            : 'Closing soon';
         document.getElementById('reward-task-progress').textContent = progressText;
         document.getElementById('reward-task-status').textContent = statusText;
-        document.getElementById('reward-task-delay').textContent = delayText || (isCompleted ? 'Closing soon' : (delaySeconds > 0 ? `Next step in ${delaySeconds}s` : 'Working...'));
+        document.getElementById('reward-task-delay').textContent = delayText || (isCompleted ? defaultCompletedDelayText : (delaySeconds > 0 ? `Next step in ${delaySeconds}s` : 'Working...'));
 
         const btnStop = document.getElementById('reward-task-stop');
         if (btnStop) {
@@ -721,6 +728,21 @@
         if (isCompleted) {
             const bar = document.getElementById('reward-progress-bar');
             if (bar) bar.style.width = '100%';
+            if (autoClose && autoCloseTabDelaySeconds > 0) {
+                waitSeconds(autoCloseTabDelaySeconds, remain => {
+                    const domDelay = document.getElementById('reward-task-delay');
+                    if (domDelay) {
+                        domDelay.textContent = remain > 0 ? `Closing tab in ${remain}s` : 'Closing tab...';
+                    }
+                }).then(completed => {
+                    if (!completed) return;
+                    removeTaskCard();
+                    try {
+                        window.close();
+                    } catch (_) {}
+                });
+                return;
+            }
             if (closeTaskCardDelaySeconds > 0) {
                 setTimeout(() => {
                     removeTaskCard();
@@ -804,10 +826,22 @@
         syncStartButton();
     };
 
-    const start = (forcedMode = null) => {
+    const finishTask = (state, { progressText, statusText, delayText = '' }) => {
+        const shouldAutoClose = Boolean(state && state.autoRun);
+        stop();
+        showTaskCard({
+            progressText,
+            statusText,
+            delayText,
+            isCompleted: true,
+            autoClose: shouldAutoClose,
+        });
+    };
+
+    const start = (forcedMode = null, autoRun = false) => {
         const mode = forcedMode || (isMobileDevice() ? 'search_only' : 'full');
         GM_setValue(countKey, 0);
-        const state = createInitialState(mode);
+        const state = createInitialState(mode, autoRun);
         saveState(state);
         syncStartButton();
 
@@ -857,12 +891,9 @@
             location.href = rewardsDashboardUrl;
             return;
         }
-        stop();
-        showTaskCard({
+        finishTask(state, {
             progressText: `${searchTimes} / ${searchTimes}`,
             statusText: 'Completed',
-            delayText: 'Closing soon',
-            isCompleted: true,
         });
     };
 
@@ -873,12 +904,10 @@
             saveState(state);
             location.href = buildSearchUrl(keyword);
         }).catch(err => {
-            stop();
-            showTaskCard({
+            finishTask(state, {
                 progressText: `${state.searchCount} / ${searchTimes}`,
                 statusText: 'Stopped (Keyword Error)',
                 delayText: err.message,
-                isCompleted: true,
             });
         });
     };
@@ -964,12 +993,10 @@
         if (!loadState()) return; // Stopped by user
 
         if (!loggedIn) {
-            stop();
-            showTaskCard({
+            finishTask(state, {
                 progressText: 'Stopped',
                 statusText: 'Not logged in',
                 delayText: 'Sign in to Microsoft Rewards first',
-                isCompleted: true,
             });
             return;
         }
@@ -1031,12 +1058,10 @@
         if (!loadState()) return;
 
         if (!hydrated && !isEarnLoggedInDom()) {
-            stop();
-            showTaskCard({
+            finishTask(state, {
                 progressText: 'Stopped',
                 statusText: 'Earn page unavailable',
                 delayText: 'Check login status and retry',
-                isCompleted: true,
             });
             return;
         }
@@ -1235,12 +1260,9 @@
 
         if (!claimCardBtn) {
             console.log('[Rewards Script] No pending claim points found');
-            stop();
-            showTaskCard({
+            finishTask(state, {
                 progressText: 'All Done',
                 statusText: 'Completed (No pending points)',
-                delayText: 'Closing soon',
-                isCompleted: true,
             });
             return;
         }
@@ -1277,12 +1299,9 @@
         if (!loadState()) return;
 
         if (!claimActionBtn) {
-            stop();
-            showTaskCard({
+            finishTask(state, {
                 progressText: 'All Done',
                 statusText: 'Completed (Claim button unavailable)',
-                delayText: 'Closing soon',
-                isCompleted: true,
             });
             return;
         }
@@ -1296,12 +1315,9 @@
             triggerReactPress(closeBtn, false);
         }
 
-        stop();
-        showTaskCard({
+        finishTask(state, {
             progressText: `Claimed +${pendingPoints}`,
             statusText: 'Completed',
-            delayText: 'Closing soon',
-            isCompleted: true,
         });
     };
 
@@ -1403,6 +1419,6 @@
     }
 
     if (isAutoRunRequest()) {
-        start();
+        start(null, true);
     }
 })();
