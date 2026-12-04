@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.4
+// @version      2.0.5
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -60,7 +60,7 @@
 
     const stateTTLMs = 30 * 60 * 1000; // 30 minutes
     const domWaitTimeoutMs = 8000; // 8 seconds
-    const flyoutActivateTimeoutMs = 10000; // 10 seconds
+    const flyoutActivateTimeoutMs = 15000; // 15 seconds
 
     const startBtn = true;
     const startBtnText = 'Start Tasks';
@@ -140,25 +140,26 @@
         .filter(word => word.length > 2)
     )];
 
-    // 2-candidate keyword dictionary for common Explore on Bing cards
+    // 2/3-candidate keyword dictionary for common Explore on Bing cards
     const exploreKeywordTemplates = [
         { pattern: /flower|send a smile|bouquet/i, candidates: ['flower delivery near me', 'send fresh flowers online'] },
         { pattern: /restaurant|too tired to cook|dining|eat out/i, candidates: ['best restaurants near me', 'dinner restaurants near me'] },
         { pattern: /translate|translation/i, candidates: ['translate hello to spanish', 'english to french translation'] },
         { pattern: /videogame|video game|gaming/i, candidates: ['popular pc videogames', 'upcoming video games releases'] },
-        { pattern: /credit|know your score/i, candidates: ['how to check credit score', 'free credit report check'] },
-        { pattern: /mattress|sleep better/i, candidates: ['best rated mattresses', 'top memory foam mattress'] },
-        { pattern: /treat your pet|pet|furry friend/i, candidates: ['pet supplies near me', 'best dog toys and treats'] },
-        { pattern: /weather|prepare for the weather/i, candidates: ['weather forecast tomorrow', 'weekly weather forecast'] },
+        { pattern: /credit|know your score/i, candidates: ['credit score check', 'free credit report', 'check my credit score'] },
+        { pattern: /mattress|sleep better/i, candidates: ['best mattress', 'top rated mattresses', 'mattress reviews'] },
+        { pattern: /treat your pet|pet|furry friend/i, candidates: ['pet supplies', 'dog food and toys', 'pet store near me'] },
+        { pattern: /weather|prepare for the weather/i, candidates: ['weather', 'weather forecast', 'upcoming weather'] },
         { pattern: /flight|airline|airfare/i, candidates: ['cheap flights to sydney', 'compare flight prices online'] },
-        { pattern: /hotel|stay|accommodation|vacation/i, candidates: ['best hotels near me', 'boutique hotel deals'] },
+        { pattern: /hotel|stay|accommodation|vacation|places to stay/i, candidates: ['hotels near me', 'best hotels to stay', 'book a hotel'] },
+        { pattern: /jewelry|jewellery|shine bright|necklace|bracelet/i, candidates: ['jewelry store near me', 'buy jewelry online', 'gold necklace jewelry'] },
         { pattern: /recipe|cook|dinner|meal/i, candidates: ['easy weeknight dinner recipes', 'healthy chicken dinner recipes'] },
         { pattern: /movie|cinema|film|showtime/i, candidates: ['new movies in theaters', 'movie showtimes near me'] },
         { pattern: /lyric|music|song|playlist/i, candidates: ['top pop song lyrics', 'trending songs this week'] },
         { pattern: /shop|deal|discount|bargain/i, candidates: ['best tech deals online', 'online shopping deals today'] },
         { pattern: /workout|fitness|exercise|health/i, candidates: ['30 minute home workout', 'beginner strength training routine'] },
         { pattern: /stock|market|currency|exchange|finance/i, candidates: ['usd to aud exchange rate', 'sp 500 stock market today'] },
-        { pattern: /sport|match|score|schedule/i, candidates: ['premier league standings', 'live sports scores today'] },
+        { pattern: /sport|match|score|schedule|who won|team won|recent game/i, candidates: ['nba game scores', 'premier league match results', 'afl game scores'] },
         { pattern: /news|headline|breaking/i, candidates: ['world news headlines today', 'latest technology news'] },
         { pattern: /coffee|cafe|directions|map/i, candidates: ['coffee shops near me', 'best cafes nearby'] },
         { pattern: /book|novel|read|author/i, candidates: ['bestselling fiction books', 'popular mystery book reviews'] },
@@ -671,47 +672,72 @@
     }) => {
         removeTaskCard();
 
-        const html = `
-        <div id="reward-task" class="${passThrough ? 'pass-through' : ''}">
-            <div class="reward-task-content">
-                <h2>Rewards Task</h2>
-                <div class="item-row">
-                    <span class="label">Progress</span>
-                    <span class="value" id="reward-task-progress"></span>
-                </div>
-                <div class="item-row">
-                    <span class="label">Status</span>
-                    <span id="reward-task-status" class="value"></span>
-                </div>
-                <div class="progress-container">
-                    <div id="reward-progress-bar" class="progress-bar"></div>
-                </div>
-                <div class="item-row">
-                    <span id="reward-task-delay" class="value" style="font-size: 13px; color: #888;"></span>
-                    <div class="btn-wrap">
-                        <button id="reward-task-stop" type="button" class="reward-task-btn warning">
-                            ${isCompleted ? 'Close' : 'Stop'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>`;
-        document.body.insertAdjacentHTML('beforeend', html);
+        const root = document.createElement('div');
+        root.id = 'reward-task';
+        if (passThrough) root.className = 'pass-through';
+
+        const content = document.createElement('div');
+        content.className = 'reward-task-content';
+
+        const heading = document.createElement('h2');
+        heading.textContent = 'Rewards Task';
+        content.appendChild(heading);
+
+        const makeRow = (labelText, valueId, valueText) => {
+            const row = document.createElement('div');
+            row.className = 'item-row';
+            const label = document.createElement('span');
+            label.className = 'label';
+            label.textContent = labelText;
+            const value = document.createElement('span');
+            value.className = 'value';
+            value.id = valueId;
+            value.textContent = valueText;
+            row.append(label, value);
+            return row;
+        };
+
+        content.appendChild(makeRow('Progress', 'reward-task-progress', progressText));
+        content.appendChild(makeRow('Status', 'reward-task-status', statusText));
+
+        const progressContainer = document.createElement('div');
+        progressContainer.className = 'progress-container';
+        const progressBarEl = document.createElement('div');
+        progressBarEl.id = 'reward-progress-bar';
+        progressBarEl.className = 'progress-bar';
+        progressContainer.appendChild(progressBarEl);
+        content.appendChild(progressContainer);
 
         const defaultCompletedDelayText = (autoClose && autoCloseTabDelaySeconds > 0)
             ? `Closing tab in ${autoCloseTabDelaySeconds}s`
             : 'Closing soon';
-        document.getElementById('reward-task-progress').textContent = progressText;
-        document.getElementById('reward-task-status').textContent = statusText;
-        document.getElementById('reward-task-delay').textContent = delayText || (isCompleted ? defaultCompletedDelayText : (delaySeconds > 0 ? `Next step in ${delaySeconds}s` : 'Working...'));
 
-        const btnStop = document.getElementById('reward-task-stop');
-        if (btnStop) {
-            btnStop.onclick = () => {
-                stop();
-                removeTaskCard();
-            };
-        }
+        const footerRow = document.createElement('div');
+        footerRow.className = 'item-row';
+        const delayEl = document.createElement('span');
+        delayEl.id = 'reward-task-delay';
+        delayEl.className = 'value';
+        delayEl.style.cssText = 'font-size: 13px; color: #888;';
+        delayEl.textContent = delayText || (isCompleted ? defaultCompletedDelayText : (delaySeconds > 0 ? `Next step in ${delaySeconds}s` : 'Working...'));
+
+        const btnWrap = document.createElement('div');
+        btnWrap.className = 'btn-wrap';
+        const btnStop = document.createElement('button');
+        btnStop.id = 'reward-task-stop';
+        btnStop.type = 'button';
+        btnStop.className = 'reward-task-btn warning';
+        btnStop.textContent = isCompleted ? 'Close' : 'Stop';
+        btnWrap.appendChild(btnStop);
+
+        footerRow.append(delayEl, btnWrap);
+        content.appendChild(footerRow);
+        root.appendChild(content);
+        document.body.appendChild(root);
+
+        btnStop.onclick = () => {
+            stop();
+            removeTaskCard();
+        };
 
         if (isCompleted) {
             const bar = document.getElementById('reward-progress-bar');
@@ -1108,6 +1134,17 @@
         location.href = buildSearchUrl(current.keyword);
     };
 
+    const openRewardsFlyout = () => {
+        if (document.querySelector('#rewid-f iframe')) {
+            return true;
+        }
+        const target = document.querySelector('#rh_rwm .b_clickarea, #rh_rwm, #id_rh_w');
+        if (target) {
+            target.click();
+        }
+        return Boolean(document.querySelector('#rewid-f iframe'));
+    };
+
     const handleExploreActivate = async state => {
         if (!isBingHost || !state.currentExplore) {
             advanceToKeepEarningOrSearches(state);
@@ -1125,9 +1162,13 @@
         await sleep(1500);
         if (!loadState()) return;
 
-        const flyoutBtn = document.querySelector('#id_rh_w');
-        if (flyoutBtn && flyoutBtn.getAttribute('aria-expanded') !== 'true') {
-            flyoutBtn.click();
+        for (let attempt = 1; attempt <= 4; attempt++) {
+            const latestCheck = loadState();
+            if (!latestCheck || latestCheck.phase !== 'run_explore_activate') return;
+            if (latestCheck.currentExplore?.activated) break;
+            if (openRewardsFlyout()) break;
+            console.log('[Rewards Script] Attempting to open Rewards flyout:', attempt);
+            await sleep(1500);
         }
 
         const activatedState = await waitForCondition(() => {
@@ -1149,6 +1190,7 @@
         if (!latest) return;
 
         if (activatedState) {
+            console.log('[Rewards Script] Explore activated via flyout:', activatedState.currentExplore.title);
             await sleep(1500);
             const postWait = loadState();
             if (!postWait) return;
@@ -1156,6 +1198,7 @@
             return;
         }
 
+        console.log('[Rewards Script] Explore activation timed out, proceeding with search:', latest.currentExplore.title);
         executeExploreSearch(latest);
     };
 
