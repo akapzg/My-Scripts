@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.2
+// @version      2.0.3
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -158,8 +158,8 @@
         { pattern: /job|career|resume|interview/i, candidates: ['resume writing tips', 'common job interview questions'] }
     ];
 
-    let delayWorker = null;
-    let scrollWorker = null;
+    let delayTimer = null;
+    let scrollTimer = null;
     let activeWaitCancel = null;
     let lastKnownPath = location.pathname;
 
@@ -502,91 +502,75 @@
         return Boolean(findSection('explore on bing') || findSection('keep earning'));
     };
 
-    // --- WORKERS & HUMAN SIMULATION ---
+    // --- TIMERS & HUMAN SIMULATION ---
 
-    function getWorker(worker, param) {
-        const code = worker.toString();
-        const blob = new Blob([`(${code})(${JSON.stringify(param)})`]);
-        return new Worker(URL.createObjectURL(blob));
-    }
-
-    function getCountDown(param) {
-        let _timer = null;
-        let times = param.times;
-        this.onmessage = e => {
-            const data = e.data;
-            if (data.type === 'start') {
-                _timer = setInterval(() => {
-                    times--;
-                    this.postMessage({ times });
-                    if (times <= 0) {
-                        clearInterval(_timer);
-                    }
-                }, data.interval);
-            } else if (data.type === 'end') {
-                clearInterval(_timer);
-            }
-        };
-    }
-
-    const stopWorkers = () => {
+    const clearDelayTimer = () => {
         if (activeWaitCancel) {
             activeWaitCancel();
             activeWaitCancel = null;
         }
-        if (delayWorker) {
-            delayWorker.postMessage({ type: 'end' });
-            delayWorker = null;
+        if (delayTimer) {
+            clearInterval(delayTimer);
+            delayTimer = null;
         }
-        if (scrollWorker) {
-            scrollWorker.postMessage({ type: 'end' });
-            scrollWorker = null;
+    };
+
+    const stopWorkers = () => {
+        clearDelayTimer();
+        if (scrollTimer) {
+            clearInterval(scrollTimer);
+            scrollTimer = null;
         }
     };
 
     const waitSeconds = (seconds, onTick = null) => {
         if (seconds <= 0) return Promise.resolve(true);
         return new Promise(resolve => {
-            if (delayWorker) {
-                delayWorker.postMessage({ type: 'end' });
-                delayWorker = null;
-            }
+            clearDelayTimer();
+            const endAt = Date.now() + seconds * 1000;
+            let lastRemain = seconds;
             let settled = false;
+
             const finish = ok => {
                 if (settled) return;
                 settled = true;
                 activeWaitCancel = null;
-                if (delayWorker) {
-                    delayWorker.postMessage({ type: 'end' });
-                    delayWorker = null;
+                if (delayTimer) {
+                    clearInterval(delayTimer);
+                    delayTimer = null;
                 }
                 resolve(ok);
             };
             activeWaitCancel = () => finish(false);
 
-            delayWorker = getWorker(getCountDown, { times: seconds });
-            delayWorker.onmessage = e => {
-                if (typeof onTick === 'function') {
-                    onTick(e.data.times);
+            delayTimer = setInterval(() => {
+                const remain = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+                if (remain !== lastRemain) {
+                    lastRemain = remain;
+                    if (typeof onTick === 'function') {
+                        onTick(remain);
+                    }
                 }
-                if (e.data.times <= 0) {
+                if (Date.now() >= endAt) {
                     finish(true);
                 }
-            };
-            delayWorker.postMessage({ type: 'start', interval: 1000 });
+            }, 250);
         });
     };
 
     const pretendHuman = () => {
-        if (scrollWorker) {
-            scrollWorker.postMessage({ type: 'end' });
+        if (scrollTimer) {
+            clearInterval(scrollTimer);
+            scrollTimer = null;
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
-        scrollWorker = getWorker(getCountDown, { times: 120 });
-        scrollWorker.onmessage = e => {
-            if (e.data.times === 0 || document.documentElement.scrollTop >= document.documentElement.scrollHeight - document.documentElement.clientHeight) {
-                scrollWorker.postMessage({ type: 'end' });
+        let ticks = 120;
+        scrollTimer = setInterval(() => {
+            ticks--;
+            if (ticks <= 0 || document.documentElement.scrollTop >= document.documentElement.scrollHeight - document.documentElement.clientHeight) {
+                clearInterval(scrollTimer);
+                scrollTimer = null;
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
             }
@@ -596,8 +580,7 @@
             } else if (number > 5) {
                 window.scrollTo({ top: document.documentElement.scrollTop + 100, behavior: 'smooth' });
             }
-        };
-        scrollWorker.postMessage({ type: 'start', interval: 500 });
+        }, 500);
     };
 
     // --- KEYWORD GENERATOR ---
@@ -661,10 +644,7 @@
     // --- UI: FLOATING BUTTON & TASK CARD ---
 
     const removeTaskCard = () => {
-        if (delayWorker) {
-            delayWorker.postMessage({ type: 'end' });
-            delayWorker = null;
-        }
+        clearDelayTimer();
         const taskCard = document.getElementById('reward-task');
         if (taskCard) {
             taskCard.remove();
@@ -754,23 +734,22 @@
         if (delaySeconds > 0 && typeof onFinish === 'function') {
             const totalDelay = delaySeconds;
             const progressBar = document.getElementById('reward-progress-bar');
-            delayWorker = getWorker(getCountDown, { times: delaySeconds });
-            delayWorker.onmessage = e => {
-                if (e.data.times <= 0) {
-                    const statusDom = document.getElementById('reward-task-status');
-                    if (statusDom) statusDom.textContent = 'Navigating...';
-                    if (progressBar) progressBar.style.width = '100%';
-                    onFinish();
-                    return;
-                }
+            waitSeconds(delaySeconds, remain => {
                 const domDelay = document.getElementById('reward-task-delay');
-                if (domDelay) domDelay.textContent = `Next step in ${e.data.times}s`;
+                if (domDelay) {
+                    domDelay.textContent = remain > 0 ? `Next step in ${remain}s` : 'Navigating...';
+                }
                 if (progressBar) {
-                    const percent = ((totalDelay - e.data.times) / totalDelay) * 100;
+                    const percent = ((totalDelay - remain) / totalDelay) * 100;
                     progressBar.style.width = `${percent}%`;
                 }
-            };
-            delayWorker.postMessage({ type: 'start', interval: 1000 });
+            }).then(completed => {
+                if (!completed) return;
+                const statusDom = document.getElementById('reward-task-status');
+                if (statusDom) statusDom.textContent = 'Navigating...';
+                if (progressBar) progressBar.style.width = '100%';
+                onFinish();
+            });
         }
     };
 
