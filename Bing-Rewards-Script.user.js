@@ -21,6 +21,14 @@
 // @grant        window.close
 // ==/UserScript==
 
+// Quick Reference:
+// - Auto-run URL: https://rewards.bing.com/dashboard?runMode=auto&runKey=1362311 (auto-closes tab 15s after finishing).
+// - Modes: PC defaults to full flow (Daily Set -> Explore on Bing -> Keep Earning -> 30 Searches -> Claim Points);
+//          Mobile defaults to 30 searches only. Menu also provides "Start Daily & Claim Only" and "Start Searches Only".
+// - Requirements: English Rewards UI only; works in Chrome/Chromium/Firefox (PC/Docker) and iPhone Safari (search only).
+//                 NOT supported in Microsoft Edge (Edge blocks extensions on rewards.bing.com).
+// - Chromium/Docker tip: Allow third-party cookies on rewards.bing.com & www.bing.com; keep pop-ups blocked (uses GM_openInTab).
+
 (function () {
     'use strict';
 
