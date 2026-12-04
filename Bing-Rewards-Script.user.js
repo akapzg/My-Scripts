@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      1.1.2
-// @description  Automatically completes Microsoft Rewards daily search tasks with a built-in English keyword list.
+// @version      2.0.0
+// @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
 // @match        https://www.bing.com/*
 // @match        https://cn.bing.com/*
+// @match        https://rewards.bing.com/*
 // @icon         https://www.bing.com/favicon.ico
 // @downloadURL  https://raw.githubusercontent.com/akapzg/My-Scripts/main/Bing-Rewards-Script.user.js
 // @updateURL    https://raw.githubusercontent.com/akapzg/My-Scripts/main/Bing-Rewards-Script.user.js
@@ -16,35 +17,53 @@
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
 // ==/UserScript==
 
 (function () {
     'use strict';
-    // Only run in the top frame
-    if (window.top !== window.self) {
+
+    const isTopFrame = window.top === window.self;
+    const isRewardsHost = location.hostname === 'rewards.bing.com';
+    const isBingHost = location.hostname === 'www.bing.com' || location.hostname === 'cn.bing.com';
+
+    // Only run in top frame, except allow rewards.bing.com flyout iframe for Explore activation
+    if (!isTopFrame && !isRewardsHost) {
         return;
     }
 
-    // This script no longer uses an external API. Keywords are provided in defaultKeywords.
+    const searchHost = 'https://www.bing.com';
+    const rewardsDashboardUrl = 'https://rewards.bing.com/dashboard';
+    const rewardsEarnUrl = 'https://rewards.bing.com/earn';
+    const exploreFlyoutUrl = 'https://www.bing.com/?form=ML2PCR&OCID=ML2PCR&PUBL=RewardsDO&CREA=ML2PCR&PC=ML2PCR&rwAutoFlyout=exb';
 
-    const searchHost = 'https://www.bing.com'; // Search page
-    const pathnames = ['/', '/search']; // Trigger search on these pages
-    const autoRunSearch = '?runMode=auto&runKey=1362311'; // Auto-run parameter
+    const searchTimes = 30; // Total number of searches (PC and Mobile)
+    const searchDelaySecondsMin = 15;
+    const searchDelaySecondsMax = 30;
+    const searchDelaySecondsFirst = 3;
+    const clickTaskDelaySecondsMin = 5;
+    const clickTaskDelaySecondsMax = 8;
+    const closeTaskCardDelaySeconds = 5;
 
-    const searchTimes = 30; // Total number of searches to perform
+    const searchSafeDelayTimes = 4;
+    const searchSafeDelaySeconds = 0 * 60;
 
-    const searchDelaySecondsMin = 15; // Minimum delay between searches (seconds)
-    const searchDelaySecondsMax = 30; // Maximum delay between searches (seconds)
-    const searchDelaySecondsFirst = 3; // Initial delay before the first search (seconds)
-    const closeTaskCardDelaySeconds = 5; // Delay before the "Completed" card closes (seconds)
+    const stateTTLMs = 30 * 60 * 1000; // 30 minutes
+    const domWaitTimeoutMs = 8000; // 8 seconds
+    const flyoutActivateTimeoutMs = 10000; // 10 seconds
 
-    const searchSafeDelayTimes = 4; // Trigger a long pause after every N searches
-    const searchSafeDelaySeconds = 0 * 60; // Duration of the long pause (seconds)
+    const startBtn = true;
+    const startBtnText = 'Start Tasks';
 
-    const startBtn = true; // Show a "Start Tasks" button near the search bar
-    const startBtnText = 'Start Tasks'; // Text for the button
+    const countKey = 'count'; // Legacy key cleared on stop
+    const keywordsKey = 'search';
+    const searchParamKey = 'param';
+    const stateKey = 'rewards_task_state_v2';
+    const exploreAttemptsKey = 'rewards_explore_attempts_v2';
 
-    // Default keywords list customized for interests.
+    const currentYear = new Date().getFullYear();
+
+    // Default keywords list customized for interests
     const defaultKeywords = [
         // Music & Digital Products
         'High-fidelity audio headphones review',
@@ -52,7 +71,7 @@
         'Vinyl record collecting community Australia',
         'How to build a guitar pedalboard',
         'Comparing studio monitor speakers for home setup',
-        'Best lossless audio streaming services 2025',
+        `Best lossless audio streaming services ${currentYear}`,
         'Latest flagship smartphone reviews',
         'Building a custom mechanical keyboard',
 
@@ -62,7 +81,7 @@
         'Benefits of a modular ATX 3.0 power supply',
         'RAID 5 vs RAID 6 performance and reliability',
         'Using Docker on a home NAS',
-        'Best hard drives for NAS storage 2025',
+        `Best hard drives for NAS storage ${currentYear}`,
         'Next generation CPU and GPU rumors',
 
         // Car Enthusiast
@@ -93,7 +112,7 @@
         'AutoCAD vs BricsCAD for civil design',
         'Geotechnical site investigation procedures',
         'Sustainable infrastructure and green construction',
-        'Major infrastructure projects in Perth 2025',
+        `Major infrastructure projects in Perth ${currentYear}`,
         'METRONET rail project progress',
         'Structural analysis of concrete structures',
         'Stormwater drainage design Main Roads WA',
@@ -103,365 +122,391 @@
         'AS 3600 Concrete Structures standard'
     ];
 
-    // --- Dynamic Keyword Generation Logic ---
-    // Create a pool of individual words from the main keyword list for splicing.
     const wordPool = [...new Set(defaultKeywords
-        .join(' ') // 1. Join all phrases into one giant string
-        .toLowerCase() // 2. Convert to lowercase
-        .replace(/[^\w\s]/g, '') // 3. Remove all punctuation
-        .split(' ') // 4. Split into individual words
-        .filter(word => word.length > 2) // 5. Filter out short words
+        .join(' ')
+        .toLowerCase()
+        .replace(/[^\w\s]/g, '')
+        .split(' ')
+        .filter(word => word.length > 2)
     )];
-    // --- End of Dynamic Logic ---
 
-    const countKey = 'count'; // Counter
-    const keywordsKey = 'search'; // Keywords
-    const searchParamKey = 'param'; // Search parameters
+    // 2-candidate keyword dictionary for common Explore on Bing cards
+    const exploreKeywordTemplates = [
+        { pattern: /flower|send a smile|bouquet/i, candidates: ['flower delivery near me', 'send fresh flowers online'] },
+        { pattern: /restaurant|too tired to cook|dining|eat out/i, candidates: ['best restaurants near me', 'dinner restaurants near me'] },
+        { pattern: /translate|translation/i, candidates: ['translate hello to spanish', 'english to french translation'] },
+        { pattern: /videogame|video game|gaming/i, candidates: ['popular pc videogames', 'upcoming video games releases'] },
+        { pattern: /credit|know your score/i, candidates: ['how to check credit score', 'free credit report check'] },
+        { pattern: /mattress|sleep better/i, candidates: ['best rated mattresses', 'top memory foam mattress'] },
+        { pattern: /treat your pet|pet|furry friend/i, candidates: ['pet supplies near me', 'best dog toys and treats'] },
+        { pattern: /weather|prepare for the weather/i, candidates: ['weather forecast tomorrow', 'weekly weather forecast'] },
+        { pattern: /flight|airline|airfare/i, candidates: ['cheap flights to sydney', 'compare flight prices online'] },
+        { pattern: /hotel|stay|accommodation|vacation/i, candidates: ['best hotels near me', 'boutique hotel deals'] },
+        { pattern: /recipe|cook|dinner|meal/i, candidates: ['easy weeknight dinner recipes', 'healthy chicken dinner recipes'] },
+        { pattern: /movie|cinema|film|showtime/i, candidates: ['new movies in theaters', 'movie showtimes near me'] },
+        { pattern: /lyric|music|song|playlist/i, candidates: ['top pop song lyrics', 'trending songs this week'] },
+        { pattern: /shop|deal|discount|bargain/i, candidates: ['best tech deals online', 'online shopping deals today'] },
+        { pattern: /workout|fitness|exercise|health/i, candidates: ['30 minute home workout', 'beginner strength training routine'] },
+        { pattern: /stock|market|currency|exchange|finance/i, candidates: ['usd to aud exchange rate', 'sp 500 stock market today'] },
+        { pattern: /sport|match|score|schedule/i, candidates: ['premier league standings', 'live sports scores today'] },
+        { pattern: /news|headline|breaking/i, candidates: ['world news headlines today', 'latest technology news'] },
+        { pattern: /coffee|cafe|directions|map/i, candidates: ['coffee shops near me', 'best cafes nearby'] },
+        { pattern: /book|novel|read|author/i, candidates: ['bestselling fiction books', 'popular mystery book reviews'] },
+        { pattern: /define|dictionary|meaning|word/i, candidates: ['define serendipity', 'dictionary word of the day'] },
+        { pattern: /job|career|resume|interview/i, candidates: ['resume writing tips', 'common job interview questions'] }
+    ];
 
-    // web worker
-    let delayWorker = null; // Search task
-    let scrollWorker = null; // Page scrolling simulation
+    let delayWorker = null;
+    let scrollWorker = null;
+    let activeWaitCancel = null;
+    let lastKnownPath = location.pathname;
 
-    GM_addStyle(`
-        #reward-task { 
-            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); 
-            z-index: 99999; display: flex; align-items: center; justify-content: center;
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            animation: fadeIn 0.3s ease;
-        }
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-        #reward-task .reward-task-content { 
-            width: 90%; max-width: 400px; padding: 24px; 
-            background: rgba(255, 255, 255, 0.85); 
-            backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            border-radius: 24px; color: #1a1a1a; 
-            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
-            transform: translateY(0); transition: 0.3s;
-        }
-        #reward-task .reward-task-content h2 { margin: 0 0 16px; font-size: 20px; font-weight: 600; color: #0078d4; }
-        #reward-task .item-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-        #reward-task .label { color: #666; font-size: 14px; }
-        #reward-task .value { font-weight: 600; font-size: 15px; }
-        #reward-task .progress-container { width: 100%; height: 6px; background: rgba(0,0,0,0.05); border-radius: 3px; margin: 20px 0; overflow: hidden; }
-        #reward-task .progress-bar { height: 100%; background: linear-gradient(90deg, #0078d4, #00bcf2); width: 0%; transition: width 1s linear; }
-        #reward-task .btn-wrap { display: flex; justify-content: flex-end; margin-top: 10px; }
-        .reward-task-btn { 
-            cursor: pointer; border: none; font-weight: 600; padding: 10px 20px; 
-            font-size: 14px; border-radius: 12px; transition: all 0.2s;
-            background: #0078d4; color: white; box-shadow: 0 4px 12px rgba(0, 120, 212, 0.3);
-        }
-        .reward-task-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0, 120, 212, 0.4); background: #0086ed; }
-        .reward-task-btn:active { transform: translateY(0); }
-        .reward-task-btn.warning { background: #ff4d4f; box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3); }
-        .reward-task-btn.warning:hover { background: #ff7875; }
+    // --- STYLES ---
+    if (isTopFrame) {
+        GM_addStyle(`
+            #reward-task {
+                position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+                background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+                z-index: 99999; display: flex; align-items: center; justify-content: center;
+                font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+                animation: fadeIn 0.3s ease;
+            }
+            #reward-task.pass-through {
+                background: rgba(0, 0, 0, 0.15);
+                backdrop-filter: none; -webkit-backdrop-filter: none;
+                pointer-events: none;
+            }
+            #reward-task.pass-through .reward-task-content {
+                pointer-events: auto;
+            }
+            @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+            #reward-task .reward-task-content {
+                width: 90%; max-width: 400px; padding: 24px;
+                background: rgba(255, 255, 255, 0.9);
+                backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+                border: 1px solid rgba(255, 255, 255, 0.3);
+                border-radius: 24px; color: #1a1a1a;
+                box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+                transform: translateY(0); transition: 0.3s;
+            }
+            #reward-task .reward-task-content h2 { margin: 0 0 16px; font-size: 20px; font-weight: 600; color: #0078d4; }
+            #reward-task .item-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 12px; }
+            #reward-task .label { color: #666; font-size: 14px; flex-shrink: 0; }
+            #reward-task .value { font-weight: 600; font-size: 15px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            #reward-task .progress-container { width: 100%; height: 6px; background: rgba(0,0,0,0.05); border-radius: 3px; margin: 20px 0; overflow: hidden; }
+            #reward-task .progress-bar { height: 100%; background: linear-gradient(90deg, #0078d4, #00bcf2); width: 0%; transition: width 1s linear; }
+            #reward-task .btn-wrap { display: flex; justify-content: flex-end; margin-top: 10px; }
+            .reward-task-btn {
+                cursor: pointer; border: none; font-weight: 600; padding: 10px 20px;
+                font-size: 14px; border-radius: 12px; transition: all 0.2s;
+                background: #0078d4; color: white; box-shadow: 0 4px 12px rgba(0, 120, 212, 0.3);
+            }
+            .reward-task-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0, 120, 212, 0.4); background: #0086ed; }
+            .reward-task-btn:active { transform: translateY(0); }
+            .reward-task-btn.warning { background: #ff4d4f; box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3); }
+            .reward-task-btn.warning:hover { background: #ff7875; }
 
-        @media screen and (max-width: 768px) {
             #reward-task-start {
                 position: fixed !important;
-                bottom: 30px !important;
-                right: 20px !important;
+                bottom: 76px !important;
+                right: 24px !important;
                 z-index: 9999 !important;
                 padding: 12px 24px !important;
                 border-radius: 30px !important;
-                box-shadow: 0 8px 32px rgba(0, 120, 212, 0.5) !important;
+                box-shadow: 0 8px 24px rgba(0, 120, 212, 0.4) !important;
                 margin: 0 !important;
             }
-        }
-    `);
 
-    // Register menu commands
-    const registerMenuCommand = () => {
-        GM_registerMenuCommand('Start Searches', () => {
-            start();
-        });
+            @media screen and (max-width: 768px) {
+                #reward-task-start {
+                    bottom: calc(30px + env(safe-area-inset-bottom)) !important;
+                    right: 20px !important;
+                    box-shadow: 0 8px 32px rgba(0, 120, 212, 0.5) !important;
+                }
+            }
+        `);
+    }
 
-        GM_registerMenuCommand('Stop', () => {
-            stop();
-            removeTaskCard();
-        });
+    // --- UTILITIES ---
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    const getTodayString = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     };
 
-    // Start the search task
-    const start = () => {
-        GM_setValue(countKey, 1);
-        search();
+    const isMobileDevice = () => {
+        return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
     };
 
-    // Stop the search task
-    const stop = () => {
-        GM_setValue(countKey, 0);
-        if (scrollWorker) {
-            scrollWorker.postMessage({ type: "end" });
+    const isRewardsEntryPath = (pathname = location.pathname) => {
+        return pathname.startsWith('/dashboard') || pathname.startsWith('/earn');
+    };
+
+    const isAutoRunRequest = () => {
+        const params = new URLSearchParams(location.search);
+        return params.get('runMode') === 'auto' && params.get('runKey') === '1362311';
+    };
+
+    const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    const normalizeText = text => (text || '').replace(/\s+/g, ' ').trim();
+
+    const generateRandomString = length => {
+        const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        let result = '';
+        for (let i = 0; i < length; i++) {
+            result += characters.charAt(Math.floor(Math.random() * characters.length));
+        }
+        return result;
+    };
+
+    const waitForCondition = async (predicate, timeoutMs = domWaitTimeoutMs, intervalMs = 300) => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() <= deadline) {
+            const result = predicate();
+            if (result) {
+                return result;
+            }
+            await sleep(intervalMs);
+        }
+        return null;
+    };
+
+    // --- STATE MANAGEMENT ---
+
+    const loadState = () => {
+        const state = GM_getValue(stateKey, null);
+        if (!state || !state.phase) {
+            return null;
+        }
+        if (!state.updatedAt || Date.now() - state.updatedAt > stateTTLMs) {
+            GM_setValue(stateKey, null);
+            return null;
+        }
+        return state;
+    };
+
+    const saveState = state => {
+        state.updatedAt = Date.now();
+        GM_setValue(stateKey, state);
+    };
+
+    const createInitialState = mode => ({
+        mode,
+        phase: 'collect_dashboard',
+        dailySetQueue: [],
+        dailySetTotal: 0,
+        exploreQueue: [],
+        exploreTotal: 0,
+        currentExplore: null,
+        keepEarningQueue: [],
+        keepEarningTotal: 0,
+        searchCount: 0,
+        updatedAt: Date.now(),
+    });
+
+    // --- DOM & KEYWORD HELPERS ---
+
+    const findSection = name => {
+        const target = name.toLowerCase();
+        const disclosures = document.querySelectorAll('div.react-aria-Disclosure');
+        for (const disclosure of disclosures) {
+            const heading = disclosure.querySelector('h2.text-sectionHeader, h2');
+            if (heading && normalizeText(heading.textContent).toLowerCase() === target) {
+                return disclosure;
+            }
+        }
+        return null;
+    };
+
+    const isCardActionable = card => {
+        if (!card) return false;
+        if (card.getAttribute('aria-disabled') === 'true' || card.hasAttribute('data-disabled')) {
+            return false;
+        }
+        const text = normalizeText(card.textContent);
+        if (/unlocks tomorrow/i.test(text) || /\bcompleted\b/i.test(text)) {
+            return false;
+        }
+        if (card.querySelector('.bg-statusSuccessRewardsBg')) {
+            return false;
+        }
+        const pointsPill = card.querySelector('.bg-statusInformativeTintBg');
+        if (!pointsPill) {
+            return false;
+        }
+        return /^\+\d+$/.test(normalizeText(pointsPill.textContent));
+    };
+
+    const getCardDetails = card => {
+        const title = normalizeText(card.querySelector('p.text-globalBody2Strong')?.textContent || '');
+        const description = normalizeText(card.querySelector('p.text-fgCtrlNeutralSecondaryRest')?.textContent || '');
+        const href = card.getAttribute('href') || '';
+        return { title, description, href };
+    };
+
+    const isAllowedBingUrl = href => /^https:\/\/(www|cn|rewards)\.bing\.com\//i.test(href || '');
+
+    const sectionHasCards = sectionName => {
+        const section = findSection(sectionName);
+        if (!section) return false;
+        return section.querySelectorAll('[role="group"] a, [role="group"] [role="link"]').length > 0;
+    };
+
+    const triggerReactPress = (element, preventDefaultNavigation = false) => {
+        if (!element) return;
+        element.scrollIntoView({ block: 'center' });
+
+        const preventOnce = e => {
+            e.preventDefault();
+        };
+        if (preventDefaultNavigation) {
+            window.addEventListener('click', preventOnce, { once: true });
+        }
+
+        const dispatchPair = (pointerType, mouseType) => {
+            if (typeof PointerEvent === 'function') {
+                element.dispatchEvent(new PointerEvent(pointerType, {
+                    bubbles: true,
+                    cancelable: true,
+                    isPrimary: true,
+                    button: 0,
+                }));
+            }
+            element.dispatchEvent(new MouseEvent(mouseType, {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+            }));
+        };
+
+        try {
+            dispatchPair('pointerdown', 'mousedown');
+            dispatchPair('pointerup', 'mouseup');
+            element.dispatchEvent(new MouseEvent('click', {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+            }));
+        } finally {
+            if (preventDefaultNavigation) {
+                window.removeEventListener('click', preventOnce);
+            }
         }
     };
 
-    // The main search function
-    const search = () => {
-        const count = GM_getValue(countKey);
-        if (!count || count <= 0 || count > searchTimes + 1) {
-            stop();
-            return;
+    const collectActionableLinkElements = sectionName => {
+        const section = findSection(sectionName);
+        if (!section) return [];
+        const links = section.querySelectorAll('[role="group"] a[href]');
+        const items = [];
+        for (const link of links) {
+            if (!isCardActionable(link)) continue;
+            const { title, href } = getCardDetails(link);
+            if (!isAllowedBingUrl(href)) continue;
+            items.push({ element: link, title: title || sectionName, href });
+        }
+        return items;
+    };
+
+    const getExploreAttemptCount = title => {
+        const today = getTodayString();
+        const data = GM_getValue(exploreAttemptsKey, { date: today, counts: {} });
+        if (!data || data.date !== today || !data.counts) {
+            return 0;
+        }
+        const key = normalizeText(title).toLowerCase();
+        return data.counts[key] || 0;
+    };
+
+    const recordExploreAttempt = title => {
+        const today = getTodayString();
+        const raw = GM_getValue(exploreAttemptsKey, null);
+        const data = raw && raw.date === today && raw.counts ? raw : { date: today, counts: {} };
+        const key = normalizeText(title).toLowerCase();
+        data.counts[key] = (data.counts[key] || 0) + 1;
+        GM_setValue(exploreAttemptsKey, data);
+    };
+
+    const resolveExploreKeyword = (title, description, attemptCount = getExploreAttemptCount(title)) => {
+        const combined = `${title || ''} ${description || ''}`.trim();
+        for (const entry of exploreKeywordTemplates) {
+            if (entry.pattern.test(combined)) {
+                return entry.candidates[attemptCount % entry.candidates.length];
+            }
         }
 
-        const delay = count === 1 ? searchDelaySecondsFirst : Math.floor(Math.random() * (searchDelaySecondsMax - searchDelaySecondsMin + 1)) + searchDelaySecondsMin + (count % searchSafeDelayTimes !== 1 ? 0 : searchSafeDelaySeconds);
+        const cleanedDesc = normalizeText(description)
+            .replace(/^search\s+(on|using)\s+bing\s+(for|to)\s+(?:(?:a|an|the)\s+)?/i, '')
+            .replace(/\bnear you\b/gi, 'near me')
+            .replace(/\byour\b/gi, 'my')
+            .replace(/[.!?]+$/, '')
+            .trim();
 
-        insertTaskCard(count - 1, delay, () => {
-            getSearchInfo().then(keyword => {
-                const queryInput = document.getElementById('sb_form_q');
-                const param = `?q=${encodeURIComponent(keyword)}&form=QBLH&sp=-1&lq=0&pq=${queryInput ? encodeURIComponent(queryInput.value) || '' : ''}&sc=0-0&qs=n&sk=&cvid=${generateRandomString(32)}&brs=1`;
+        const cleanedTitle = normalizeText(title).replace(/[.!?]+$/, '').trim();
+        if (attemptCount % 2 === 1 && cleanedTitle) {
+            return cleanedTitle;
+        }
+        return cleanedDesc || cleanedTitle || 'bing trending news';
+    };
 
-                GM_setValue(countKey, count + 1);
-                GM_setValue(searchParamKey, param);
-
-                location.href = searchHost + '/search' + param;
-            }).catch(err => {
-                stop();
-                removeTaskCard();
-                alert('Failed to get keywords: ' + err.message);
+    const collectExploreCards = () => {
+        const section = findSection('explore on bing');
+        if (!section) return [];
+        const cards = section.querySelectorAll('[role="group"] a, [role="group"] [role="link"]');
+        const items = [];
+        for (const card of cards) {
+            if (!isCardActionable(card)) continue;
+            const { title, description } = getCardDetails(card);
+            if (!title) continue;
+            items.push({
+                title,
+                description,
+                keyword: resolveExploreKeyword(title, description),
             });
-        });
-
-        if (count > searchTimes) {
-            return;
         }
-
-        pretendHuman();
+        return items;
     };
 
-    // Get a keyword for searching
-    const getSearchInfo = () => {
-        return new Promise((resolve, reject) => {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            const saveConfig = GM_getValue(keywordsKey);
-            if (saveConfig && saveConfig.time === today.getTime() && saveConfig.keywords.length > 0) {
-                const keyword = saveConfig.keywords[0];
-                saveConfig.keywords.splice(0, 1);
-                GM_setValue(keywordsKey, saveConfig);
-                resolve(keyword);
-                return;
+    const findReadyToClaimButton = () => {
+        const mainButtons = document.querySelectorAll('main button');
+        const buttons = mainButtons.length ? mainButtons : document.querySelectorAll('button');
+        for (const btn of buttons) {
+            if (/ready to claim/i.test(normalizeText(btn.textContent))) {
+                return btn;
             }
-
-            // Fallback to the new dynamic keyword generator
-            const keywords = generateKeywordList(100);
-            if (keywords && keywords.length > 0) {
-                const keyword = keywords[0];
-                keywords.splice(0, 1);
-                GM_setValue(keywordsKey, {
-                    time: today.getTime(),
-                    source: 0,
-                    keywords: keywords,
-                });
-                resolve(keyword);
-            } else {
-                reject(new Error("Default keyword list is empty."));
-            }
-        });
+        }
+        return null;
     };
 
-    // Generate a list of keywords using a 70/30 probability rule.
-    const generateKeywordList = (size) => {
-        if (size <= 0) {
-            return [];
-        }
-
-        const generatedKeywords = [];
-        for (let i = 0; i < size; i++) {
-            if (Math.random() < 0.7) {
-                // 70% chance: Pick a full phrase from the original list
-                const randomIndex = Math.floor(Math.random() * defaultKeywords.length);
-                generatedKeywords.push(defaultKeywords[randomIndex]);
-            } else {
-                // 30% chance: Splice together a new phrase from the word pool
-                const wordCount = Math.floor(Math.random() * 3) + 2; // Generate a phrase of 2, 3, or 4 words
-                let newPhrase = [];
-                for (let j = 0; j < wordCount; j++) {
-                    const randomWordIndex = Math.floor(Math.random() * wordPool.length);
-                    newPhrase.push(wordPool[randomWordIndex]);
-                }
-                generatedKeywords.push(newPhrase.join(' '));
-            }
-        }
-
-        // Return a unique set of the generated keywords to avoid duplicates in a single run
-        return [...new Set(generatedKeywords)];
+    const getPendingClaimPoints = btn => {
+        const pointsText = btn?.querySelector('p.text-pageHeader')?.textContent || btn?.textContent || '0';
+        const match = normalizeText(pointsText).replace(/,/g, '').match(/\d+/);
+        return match ? parseInt(match[0], 10) : 0;
     };
 
-    // Insert the "Start Tasks" button
-    const insertStartBtn = () => {
-        if (document.getElementById('reward-task-start')) {
-            document.getElementById('reward-task-start').remove();
-        }
-        if (!startBtn) {
-            return;
-        }
-
-        const btn = document.createElement('button');
-        btn.appendChild(document.createTextNode(startBtnText));
-        btn.setAttribute('id', 'reward-task-start');
-        btn.setAttribute('type', 'button');
-        btn.classList.add('reward-task-btn');
-        
-        // PC specific positioning style
-        btn.style.setProperty('margin', '8px');
-        btn.style.setProperty('padding', '8px 24px');
-        btn.style.setProperty('border-radius', '24px');
-        
-        btn.onclick = () => {
-            start();
-        };
-
-        const isMobile = window.innerWidth < 768;
-
-        if (isMobile) {
-            // On mobile, use a floating button (FAB) to avoid overlap
-            document.body.appendChild(btn);
-        } else {
-            // On PC, keep it near the search bar
-            setTimeout(() => {
-                const queryForm = document.getElementById('sb_form');
-                if (queryForm) {
-                    queryForm.appendChild(btn);
-                }
-            }, location.pathname !== '/' ? 0 : 5000);
-        }
+    const isDashboardLoggedInDom = () => {
+        return Boolean(
+            findSection('daily set') ||
+            findReadyToClaimButton() ||
+            document.querySelector('main a[href="/redeem"], main a[href*="/redeem"]')
+        );
     };
 
-    // Insert the search task card UI
-    const insertTaskCard = (times, delay, finish) => {
-        removeTaskCard();
-
-        const h = `
-        <div id="reward-task">
-            <div class="reward-task-content">
-                <h2>Rewards Task</h2>
-                <div class="item-row">
-                    <span class="label">Progress</span>
-                    <span class="value">${times} / ${searchTimes}</span>
-                </div>
-                <div class="item-row">
-                    <span class="label">Status</span>
-                    <span id="reward-task-status" class="value">${times >= searchTimes ? 'Completed' : 'Waiting...'}</span>
-                </div>
-                <div class="progress-container">
-                    <div id="reward-progress-bar" class="progress-bar"></div>
-                </div>
-                <div class="item-row">
-                    <span id="reward-task-delay" class="value" style="font-size: 13px; color: #888;">
-                        ${times >= searchTimes ? 'Closing soon' : `Next search in ${delay}s`}
-                    </span>
-                    <div class="btn-wrap">
-                        <button id="reward-task-stop" type="button" class="reward-task-btn warning">
-                            ${times >= searchTimes ? 'Close' : 'Stop'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>`;
-        document.body.insertAdjacentHTML('beforeEnd', h);
-
-        const btnStop = document.querySelector('#reward-task-stop');
-        if (btnStop) {
-            btnStop.onclick = () => {
-                stop();
-                removeTaskCard();
-            };
-        }
-
-        if (times >= searchTimes && closeTaskCardDelaySeconds > 0) {
-            setTimeout(() => {
-                stop();
-                removeTaskCard();
-            }, closeTaskCardDelaySeconds * 1000);
-        }
-
-        let remainDelay = times >= searchTimes ? 10 : delay;
-        const totalDelay = remainDelay;
-        const progressBar = document.getElementById('reward-progress-bar');
-
-        delayWorker = getWorker(getCountDown, { times: remainDelay });
-        delayWorker.onmessage = e => {
-            if (times >= searchTimes) return;
-
-            if (e.data.times === 0) {
-                const statusDom = document.getElementById('reward-task-status');
-                if (statusDom) statusDom.innerText = 'Searching...';
-                finish();
-                return;
-            }
-
-            const domDelay = document.getElementById('reward-task-delay');
-            if (domDelay) domDelay.innerText = `Next search in ${e.data.times}s`;
-
-            if (progressBar) {
-                const percent = ((totalDelay - e.data.times) / totalDelay) * 100;
-                progressBar.style.width = percent + '%';
-            }
-        };
-        delayWorker.postMessage({ type: "start", interval: 1000 });
+    const isEarnLoggedInDom = () => {
+        return Boolean(findSection('explore on bing') || findSection('keep earning'));
     };
 
-    // Remove the task card UI
-    const removeTaskCard = () => {
-        if (delayWorker) {
-            delayWorker.postMessage({ type: 'end' });
-        }
-        const taskCard = document.getElementById('reward-task');
-        if (taskCard) {
-            taskCard.remove();
-        }
-    };
+    // --- WORKERS & HUMAN SIMULATION ---
 
-    // Simulate human browsing by scrolling
-    const pretendHuman = () => {
-        if (scrollWorker) {
-            scrollWorker.postMessage({ type: "end" });
-        }
-
-        window.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-        });
-
-        scrollWorker = getWorker(getCountDown, { times: 120 });
-        scrollWorker.onmessage = e => {
-            if (e.data.times === 0 || document.documentElement.scrollTop >= document.documentElement.scrollHeight - document.documentElement.clientHeight) {
-                scrollWorker.postMessage({ type: "end" });
-                window.scrollTo({
-                    top: 0,
-                    behavior: 'smooth'
-                });
-                return;
-            }
-            const number = Math.floor(Math.random() * 10) + 1;
-            if (number < 3) {
-                window.scrollTo({
-                    top: document.documentElement.scrollTop - 200,
-                    behavior: 'smooth'
-                });
-            } else if (number > 5) {
-                window.scrollTo({
-                    top: document.documentElement.scrollTop + 100,
-                    behavior: 'smooth'
-                });
-            }
-        };
-        scrollWorker.postMessage({ type: "start", interval: 500 });
-    };
-
-
-
-    // Web worker helper
     function getWorker(worker, param) {
         const code = worker.toString();
         const blob = new Blob([`(${code})(${JSON.stringify(param)})`]);
         return new Worker(URL.createObjectURL(blob));
     }
 
-    // Countdown function for web worker
     function getCountDown(param) {
         let _timer = null;
         let times = param.times;
@@ -481,34 +526,883 @@
         };
     }
 
-    // Generate a random string of a given length
-    const generateRandomString = length => {
-        const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        let result = '';
-        const charactersLength = characters.length;
-        for (let i = 0; i < length; i++) {
-            result += characters.charAt(Math.floor(Math.random() * charactersLength));
+    const stopWorkers = () => {
+        if (activeWaitCancel) {
+            activeWaitCancel();
+            activeWaitCancel = null;
         }
-        return result;
+        if (delayWorker) {
+            delayWorker.postMessage({ type: 'end' });
+            delayWorker = null;
+        }
+        if (scrollWorker) {
+            scrollWorker.postMessage({ type: 'end' });
+            scrollWorker = null;
+        }
+    };
+
+    const waitSeconds = (seconds, onTick = null) => {
+        if (seconds <= 0) return Promise.resolve(true);
+        return new Promise(resolve => {
+            if (delayWorker) {
+                delayWorker.postMessage({ type: 'end' });
+                delayWorker = null;
+            }
+            let settled = false;
+            const finish = ok => {
+                if (settled) return;
+                settled = true;
+                activeWaitCancel = null;
+                if (delayWorker) {
+                    delayWorker.postMessage({ type: 'end' });
+                    delayWorker = null;
+                }
+                resolve(ok);
+            };
+            activeWaitCancel = () => finish(false);
+
+            delayWorker = getWorker(getCountDown, { times: seconds });
+            delayWorker.onmessage = e => {
+                if (typeof onTick === 'function') {
+                    onTick(e.data.times);
+                }
+                if (e.data.times <= 0) {
+                    finish(true);
+                }
+            };
+            delayWorker.postMessage({ type: 'start', interval: 1000 });
+        });
+    };
+
+    const pretendHuman = () => {
+        if (scrollWorker) {
+            scrollWorker.postMessage({ type: 'end' });
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+
+        scrollWorker = getWorker(getCountDown, { times: 120 });
+        scrollWorker.onmessage = e => {
+            if (e.data.times === 0 || document.documentElement.scrollTop >= document.documentElement.scrollHeight - document.documentElement.clientHeight) {
+                scrollWorker.postMessage({ type: 'end' });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                return;
+            }
+            const number = Math.floor(Math.random() * 10) + 1;
+            if (number < 3) {
+                window.scrollTo({ top: document.documentElement.scrollTop - 200, behavior: 'smooth' });
+            } else if (number > 5) {
+                window.scrollTo({ top: document.documentElement.scrollTop + 100, behavior: 'smooth' });
+            }
+        };
+        scrollWorker.postMessage({ type: 'start', interval: 500 });
+    };
+
+    // --- KEYWORD GENERATOR ---
+
+    const generateKeywordList = size => {
+        if (size <= 0) return [];
+        const generatedKeywords = [];
+        for (let i = 0; i < size; i++) {
+            if (Math.random() < 0.7) {
+                generatedKeywords.push(defaultKeywords[Math.floor(Math.random() * defaultKeywords.length)]);
+            } else {
+                const wordCount = Math.floor(Math.random() * 3) + 2;
+                const newPhrase = [];
+                for (let j = 0; j < wordCount; j++) {
+                    newPhrase.push(wordPool[Math.floor(Math.random() * wordPool.length)]);
+                }
+                generatedKeywords.push(newPhrase.join(' '));
+            }
+        }
+        return [...new Set(generatedKeywords)];
+    };
+
+    const getSearchInfo = () => {
+        return new Promise((resolve, reject) => {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            const saveConfig = GM_getValue(keywordsKey);
+            if (saveConfig && saveConfig.time === today.getTime() && saveConfig.keywords.length > 0) {
+                const keyword = saveConfig.keywords[0];
+                saveConfig.keywords.splice(0, 1);
+                GM_setValue(keywordsKey, saveConfig);
+                resolve(keyword);
+                return;
+            }
+
+            const keywords = generateKeywordList(100);
+            if (keywords && keywords.length > 0) {
+                const keyword = keywords[0];
+                keywords.splice(0, 1);
+                GM_setValue(keywordsKey, {
+                    time: today.getTime(),
+                    source: 0,
+                    keywords: keywords,
+                });
+                resolve(keyword);
+            } else {
+                reject(new Error('Default keyword list is empty.'));
+            }
+        });
+    };
+
+    const buildSearchUrl = keyword => {
+        const queryInput = document.getElementById('sb_form_q');
+        const pq = queryInput ? encodeURIComponent(queryInput.value) || '' : '';
+        const param = `?q=${encodeURIComponent(keyword)}&form=QBLH&sp=-1&lq=0&pq=${pq}&sc=0-0&qs=n&sk=&cvid=${generateRandomString(32)}&brs=1`;
+        GM_setValue(searchParamKey, param);
+        return `${searchHost}/search${param}`;
+    };
+
+    // --- UI: FLOATING BUTTON & TASK CARD ---
+
+    const removeTaskCard = () => {
+        if (delayWorker) {
+            delayWorker.postMessage({ type: 'end' });
+            delayWorker = null;
+        }
+        const taskCard = document.getElementById('reward-task');
+        if (taskCard) {
+            taskCard.remove();
+        }
+    };
+
+    const showTaskCard = ({
+        progressText = '-',
+        statusText = 'Running...',
+        delayText = '',
+        delaySeconds = 0,
+        isCompleted = false,
+        passThrough = false,
+        onFinish = null,
+    }) => {
+        removeTaskCard();
+
+        const html = `
+        <div id="reward-task" class="${passThrough ? 'pass-through' : ''}">
+            <div class="reward-task-content">
+                <h2>Rewards Task</h2>
+                <div class="item-row">
+                    <span class="label">Progress</span>
+                    <span class="value" id="reward-task-progress"></span>
+                </div>
+                <div class="item-row">
+                    <span class="label">Status</span>
+                    <span id="reward-task-status" class="value"></span>
+                </div>
+                <div class="progress-container">
+                    <div id="reward-progress-bar" class="progress-bar"></div>
+                </div>
+                <div class="item-row">
+                    <span id="reward-task-delay" class="value" style="font-size: 13px; color: #888;"></span>
+                    <div class="btn-wrap">
+                        <button id="reward-task-stop" type="button" class="reward-task-btn warning">
+                            ${isCompleted ? 'Close' : 'Stop'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+        document.body.insertAdjacentHTML('beforeend', html);
+
+        document.getElementById('reward-task-progress').textContent = progressText;
+        document.getElementById('reward-task-status').textContent = statusText;
+        document.getElementById('reward-task-delay').textContent = delayText || (isCompleted ? 'Closing soon' : (delaySeconds > 0 ? `Next step in ${delaySeconds}s` : 'Working...'));
+
+        const btnStop = document.getElementById('reward-task-stop');
+        if (btnStop) {
+            btnStop.onclick = () => {
+                stop();
+                removeTaskCard();
+            };
+        }
+
+        if (isCompleted) {
+            const bar = document.getElementById('reward-progress-bar');
+            if (bar) bar.style.width = '100%';
+            if (closeTaskCardDelaySeconds > 0) {
+                setTimeout(() => {
+                    removeTaskCard();
+                }, closeTaskCardDelaySeconds * 1000);
+            }
+            return;
+        }
+
+        if (delaySeconds > 0 && typeof onFinish === 'function') {
+            const totalDelay = delaySeconds;
+            const progressBar = document.getElementById('reward-progress-bar');
+            delayWorker = getWorker(getCountDown, { times: delaySeconds });
+            delayWorker.onmessage = e => {
+                if (e.data.times <= 0) {
+                    const statusDom = document.getElementById('reward-task-status');
+                    if (statusDom) statusDom.textContent = 'Navigating...';
+                    if (progressBar) progressBar.style.width = '100%';
+                    onFinish();
+                    return;
+                }
+                const domDelay = document.getElementById('reward-task-delay');
+                if (domDelay) domDelay.textContent = `Next step in ${e.data.times}s`;
+                if (progressBar) {
+                    const percent = ((totalDelay - e.data.times) / totalDelay) * 100;
+                    progressBar.style.width = `${percent}%`;
+                }
+            };
+            delayWorker.postMessage({ type: 'start', interval: 1000 });
+        }
+    };
+
+    const syncStartButton = () => {
+        if (!isTopFrame || !isRewardsHost) return;
+        const existing = document.getElementById('reward-task-start');
+        const shouldShow = startBtn && isRewardsEntryPath() && !loadState();
+
+        if (!shouldShow) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (existing) return;
+
+        const btn = document.createElement('button');
+        btn.textContent = startBtnText;
+        btn.id = 'reward-task-start';
+        btn.type = 'button';
+        btn.classList.add('reward-task-btn');
+        btn.onclick = () => {
+            start();
+        };
+        document.body.appendChild(btn);
+    };
+
+    const watchRewardsSpaRoutes = () => {
+        if (!isTopFrame || !isRewardsHost) return;
+        const wrapHistory = method => {
+            const original = history[method];
+            history[method] = function (...args) {
+                const res = original.apply(this, args);
+                setTimeout(syncStartButton, 100);
+                return res;
+            };
+        };
+        wrapHistory('pushState');
+        wrapHistory('replaceState');
+        window.addEventListener('popstate', () => setTimeout(syncStartButton, 100));
+        setInterval(() => {
+            if (location.pathname !== lastKnownPath) {
+                lastKnownPath = location.pathname;
+                syncStartButton();
+            }
+        }, 1000);
+    };
+
+    // --- CORE FLOW CONTROL ---
+
+    const stop = () => {
+        GM_setValue(countKey, 0);
+        GM_setValue(stateKey, null);
+        stopWorkers();
+        syncStartButton();
+    };
+
+    const start = (forcedMode = null) => {
+        const mode = forcedMode || (isMobileDevice() ? 'search_only' : 'full');
+        GM_setValue(countKey, 0);
+        const state = createInitialState(mode);
+        saveState(state);
+        syncStartButton();
+
+        if (isRewardsHost && location.pathname.startsWith('/dashboard')) {
+            handleCollectDashboard(state);
+            return;
+        }
+        if (isRewardsHost && location.pathname.startsWith('/earn') && mode === 'search_only') {
+            handleCollectDashboard(state, true);
+            return;
+        }
+        location.href = rewardsDashboardUrl;
+    };
+
+    const advanceToExploreOrNext = state => {
+        if (state.exploreQueue.length > 0) {
+            const next = state.exploreQueue.shift();
+            state.phase = 'run_explore_activate';
+            state.currentExplore = {
+                ...next,
+                activated: false,
+                index: state.exploreTotal - state.exploreQueue.length,
+            };
+            saveState(state);
+            location.href = exploreFlyoutUrl;
+            return;
+        }
+        state.phase = 'run_keep_earning';
+        saveState(state);
+        location.href = rewardsEarnUrl;
+    };
+
+    const advanceToKeepEarningOrSearches = state => {
+        if (state.mode !== 'daily_only' && state.searchCount < searchTimes) {
+            state.phase = 'run_searches';
+            saveState(state);
+            triggerRegularSearch(state);
+            return;
+        }
+        advanceToClaimOrComplete(state);
+    };
+
+    const advanceToClaimOrComplete = state => {
+        if (state.mode === 'full' || state.mode === 'daily_only') {
+            state.phase = 'run_claim';
+            saveState(state);
+            location.href = rewardsDashboardUrl;
+            return;
+        }
+        stop();
+        showTaskCard({
+            progressText: `${searchTimes} / ${searchTimes}`,
+            statusText: 'Completed',
+            delayText: 'Closing soon',
+            isCompleted: true,
+        });
+    };
+
+    const triggerRegularSearch = state => {
+        getSearchInfo().then(keyword => {
+            state.searchCount += 1;
+            state.phase = 'run_searches';
+            saveState(state);
+            location.href = buildSearchUrl(keyword);
+        }).catch(err => {
+            stop();
+            showTaskCard({
+                progressText: `${state.searchCount} / ${searchTimes}`,
+                statusText: 'Stopped (Keyword Error)',
+                delayText: err.message,
+                isCompleted: true,
+            });
+        });
+    };
+
+    // --- PHASE HANDLERS (TOP FRAME) ---
+
+    const runPressAndOpenTasks = async (typeLabel, items) => {
+        for (let i = 0; i < items.length; i++) {
+            if (!loadState()) return false;
+            const item = items[i];
+            showTaskCard({
+                progressText: `${typeLabel} ${i + 1} / ${items.length}`,
+                statusText: item.title,
+                delayText: 'Triggering task...',
+            });
+
+            triggerReactPress(item.element, true);
+            await sleep(1500);
+            if (!loadState()) return false;
+
+            let openedTab = null;
+            if (typeof GM_openInTab === 'function' && isAllowedBingUrl(item.href)) {
+                openedTab = GM_openInTab(item.href, { active: true, insert: true, setParent: true });
+            }
+
+            const dwellSeconds = randomInt(clickTaskDelaySecondsMin, clickTaskDelaySecondsMax);
+            const domDelay = document.getElementById('reward-task-delay');
+            if (domDelay) domDelay.textContent = `Next step in ${dwellSeconds}s`;
+
+            const completed = await waitSeconds(dwellSeconds, remain => {
+                const d = document.getElementById('reward-task-delay');
+                if (d) d.textContent = remain > 0 ? `Next step in ${remain}s` : 'Closing tab...';
+                const p = document.getElementById('reward-progress-bar');
+                if (p) p.style.width = `${((dwellSeconds - remain) / dwellSeconds) * 100}%`;
+            });
+
+            try {
+                if (openedTab && typeof openedTab.close === 'function') {
+                    openedTab.close();
+                }
+            } catch (_) {}
+
+            if (!completed || !loadState()) return false;
+            await sleep(500);
+        }
+        return true;
+    };
+
+    const runKeepEarningFromDom = async (state, keepEarningCards) => {
+        if (keepEarningCards.length > 0) {
+            state.phase = 'run_keep_earning';
+            state.keepEarningTotal = keepEarningCards.length;
+            saveState(state);
+
+            const completed = await runPressAndOpenTasks('Keep Earning', keepEarningCards);
+            if (!completed || !loadState()) return;
+        }
+
+        const latest = loadState();
+        if (!latest) return;
+        advanceToKeepEarningOrSearches(latest);
+    };
+
+    const handleCollectDashboard = async (state, allowEarnPage = false) => {
+        if (!isRewardsHost || (!location.pathname.startsWith('/dashboard') && !(allowEarnPage && location.pathname.startsWith('/earn')))) {
+            location.href = rewardsDashboardUrl;
+            return;
+        }
+
+        showTaskCard({
+            progressText: 'Login Check',
+            statusText: 'Verifying Rewards session...',
+            delayText: 'Please wait',
+        });
+
+        const loggedIn = await waitForCondition(
+            () => (allowEarnPage && location.pathname.startsWith('/earn'))
+                ? (sectionHasCards('explore on bing') || sectionHasCards('keep earning'))
+                : (sectionHasCards('daily set') || findReadyToClaimButton() || document.querySelector('main a[href="/redeem"], main a[href*="/redeem"]')),
+            domWaitTimeoutMs
+        );
+
+        if (!loadState()) return; // Stopped by user
+
+        if (!loggedIn) {
+            stop();
+            showTaskCard({
+                progressText: 'Stopped',
+                statusText: 'Not logged in',
+                delayText: 'Sign in to Microsoft Rewards first',
+                isCompleted: true,
+            });
+            return;
+        }
+
+        if (state.mode === 'search_only') {
+            state.phase = 'run_searches';
+            saveState(state);
+            location.href = `${searchHost}/`;
+            return;
+        }
+
+        if (findSection('daily set') && !sectionHasCards('daily set')) {
+            await waitForCondition(() => sectionHasCards('daily set'), 3000);
+        }
+        await sleep(1000);
+        if (!loadState()) return;
+
+        const dailySetCards = collectActionableLinkElements('daily set');
+        console.log('[Rewards Script] Found Daily set:', dailySetCards.length);
+
+        if (dailySetCards.length > 0) {
+            state.phase = 'run_daily_set';
+            state.dailySetTotal = dailySetCards.length;
+            saveState(state);
+
+            const completed = await runPressAndOpenTasks('Daily Set', dailySetCards);
+            if (!completed || !loadState()) return;
+        }
+
+        const latest = loadState();
+        if (!latest) return;
+        latest.phase = 'collect_earn';
+        saveState(latest);
+        location.href = rewardsEarnUrl;
+    };
+
+    const handleCollectEarn = async state => {
+        if (!isRewardsHost || !location.pathname.startsWith('/earn')) {
+            location.href = rewardsEarnUrl;
+            return;
+        }
+
+        showTaskCard({
+            progressText: 'Collecting',
+            statusText: 'Scanning Explore & Keep earning...',
+            delayText: 'Please wait',
+        });
+
+        let hydrated = await waitForCondition(
+            () => sectionHasCards('explore on bing') && sectionHasCards('keep earning'),
+            domWaitTimeoutMs
+        );
+        if (!hydrated && loadState()) {
+            hydrated = await waitForCondition(
+                () => sectionHasCards('explore on bing') || sectionHasCards('keep earning'),
+                2000
+            );
+        }
+        if (!loadState()) return;
+
+        if (!hydrated && !isEarnLoggedInDom()) {
+            stop();
+            showTaskCard({
+                progressText: 'Stopped',
+                statusText: 'Earn page unavailable',
+                delayText: 'Check login status and retry',
+                isCompleted: true,
+            });
+            return;
+        }
+
+        await sleep(1000);
+        if (!loadState()) return;
+
+        const exploreItems = collectExploreCards();
+        const keepEarningCards = collectActionableLinkElements('keep earning');
+        console.log('[Rewards Script] Found Explore:', exploreItems.length, 'Keep earning:', keepEarningCards.length);
+
+        state.exploreQueue = exploreItems;
+        state.exploreTotal = exploreItems.length;
+        state.keepEarningTotal = keepEarningCards.length;
+        saveState(state);
+
+        if (exploreItems.length > 0) {
+            advanceToExploreOrNext(state);
+            return;
+        }
+
+        await runKeepEarningFromDom(state, keepEarningCards);
+    };
+
+    const handleKeepEarningOnEarn = async state => {
+        if (!isRewardsHost || !location.pathname.startsWith('/earn')) {
+            location.href = rewardsEarnUrl;
+            return;
+        }
+
+        showTaskCard({
+            progressText: 'Keep Earning',
+            statusText: 'Scanning Keep earning tasks...',
+            delayText: 'Please wait',
+        });
+
+        await waitForCondition(() => sectionHasCards('keep earning'), domWaitTimeoutMs);
+        await sleep(1000);
+        if (!loadState()) return;
+
+        const keepEarningCards = collectActionableLinkElements('keep earning');
+        console.log('[Rewards Script] Found Keep earning:', keepEarningCards.length);
+
+        await runKeepEarningFromDom(state, keepEarningCards);
+    };
+
+    const executeExploreSearch = state => {
+        const current = state.currentExplore;
+        if (!current) {
+            advanceToKeepEarningOrSearches(state);
+            return;
+        }
+        recordExploreAttempt(current.title);
+        state.searchCount += 1;
+        state.phase = 'run_explore_search';
+        saveState(state);
+        location.href = buildSearchUrl(current.keyword);
+    };
+
+    const handleExploreActivate = async state => {
+        if (!isBingHost || !state.currentExplore) {
+            advanceToKeepEarningOrSearches(state);
+            return;
+        }
+
+        const index = state.currentExplore.index || 1;
+        showTaskCard({
+            progressText: `Explore ${index} / ${state.exploreTotal}`,
+            statusText: `Activating: ${state.currentExplore.title}`,
+            delaySeconds: Math.ceil(flyoutActivateTimeoutMs / 1000),
+            passThrough: true,
+        });
+
+        await sleep(1500);
+        if (!loadState()) return;
+
+        const flyoutBtn = document.querySelector('#id_rh_w');
+        if (flyoutBtn && flyoutBtn.getAttribute('aria-expanded') !== 'true') {
+            flyoutBtn.click();
+        }
+
+        const activatedState = await waitForCondition(() => {
+            const latest = loadState();
+            if (!latest || latest.phase !== 'run_explore_activate') {
+                return { aborted: true };
+            }
+            if (latest.currentExplore && latest.currentExplore.activated) {
+                return latest;
+            }
+            return null;
+        }, flyoutActivateTimeoutMs, 500);
+
+        if (activatedState && activatedState.aborted) {
+            return;
+        }
+
+        const latest = loadState();
+        if (!latest) return;
+
+        if (activatedState) {
+            await sleep(1500);
+            const postWait = loadState();
+            if (!postWait) return;
+            executeExploreSearch(postWait);
+            return;
+        }
+
+        executeExploreSearch(latest);
+    };
+
+    const handleExploreSearchPage = state => {
+        if (!isBingHost) {
+            advanceToExploreOrNext(state);
+            return;
+        }
+        const index = state.currentExplore ? state.currentExplore.index : 1;
+        const delay = randomInt(searchDelaySecondsMin, searchDelaySecondsMax) + (state.searchCount % searchSafeDelayTimes !== 1 ? 0 : searchSafeDelaySeconds);
+
+        const progressLabel = state.mode === 'daily_only'
+            ? `Explore ${index} / ${state.exploreTotal}`
+            : `Explore ${index} / ${state.exploreTotal} · Search ${state.searchCount} / ${searchTimes}`;
+
+        pretendHuman();
+        showTaskCard({
+            progressText: progressLabel,
+            statusText: state.currentExplore ? state.currentExplore.title : 'Explore Search',
+            delaySeconds: delay,
+            onFinish: () => {
+                const latest = loadState();
+                if (!latest) return;
+                latest.currentExplore = null;
+                advanceToExploreOrNext(latest);
+            },
+        });
+    };
+
+    const handleRegularSearchPage = state => {
+        if (!isBingHost) {
+            location.href = `${searchHost}/`;
+            return;
+        }
+
+        if (state.searchCount >= searchTimes) {
+            const finalDwell = randomInt(clickTaskDelaySecondsMin, clickTaskDelaySecondsMax);
+            pretendHuman();
+            showTaskCard({
+                progressText: `${state.searchCount} / ${searchTimes}`,
+                statusText: 'Finishing final search...',
+                delaySeconds: finalDwell,
+                onFinish: () => {
+                    const latest = loadState();
+                    if (!latest) return;
+                    advanceToClaimOrComplete(latest);
+                },
+            });
+            return;
+        }
+
+        const delay = state.searchCount === 0
+            ? searchDelaySecondsFirst
+            : randomInt(searchDelaySecondsMin, searchDelaySecondsMax) + (state.searchCount % searchSafeDelayTimes !== 0 ? 0 : searchSafeDelaySeconds);
+
+        if (state.searchCount > 0) {
+            pretendHuman();
+        }
+
+        showTaskCard({
+            progressText: `${state.searchCount} / ${searchTimes}`,
+            statusText: state.searchCount === 0 ? 'Starting searches...' : 'Waiting...',
+            delaySeconds: delay,
+            onFinish: () => {
+                const latest = loadState();
+                if (!latest) return;
+                triggerRegularSearch(latest);
+            },
+        });
+    };
+
+    const handleClaimPhase = async state => {
+        if (!isRewardsHost || !location.pathname.startsWith('/dashboard')) {
+            location.href = rewardsDashboardUrl;
+            return;
+        }
+
+        showTaskCard({
+            progressText: 'Claim Points',
+            statusText: 'Checking Ready to claim...',
+            delayText: 'Please wait',
+        });
+
+        const claimCardBtn = await waitForCondition(() => {
+            const btn = findReadyToClaimButton();
+            return btn && getPendingClaimPoints(btn) > 0 ? btn : null;
+        }, domWaitTimeoutMs);
+        if (!loadState()) return;
+
+        if (!claimCardBtn) {
+            console.log('[Rewards Script] No pending claim points found');
+            stop();
+            showTaskCard({
+                progressText: 'All Done',
+                statusText: 'Completed (No pending points)',
+                delayText: 'Closing soon',
+                isCompleted: true,
+            });
+            return;
+        }
+
+        await sleep(500);
+        if (!loadState()) return;
+
+        const pendingPoints = getPendingClaimPoints(claimCardBtn);
+        console.log('[Rewards Script] Ready to claim points:', pendingPoints);
+
+        showTaskCard({
+            progressText: `+${pendingPoints} pts`,
+            statusText: 'Opening Claim drawer...',
+            delayText: 'Claiming points...',
+            passThrough: true,
+        });
+
+        triggerReactPress(claimCardBtn, false);
+
+        const claimActionBtn = await waitForCondition(() => {
+            const dialogs = document.querySelectorAll('[role="dialog"]');
+            for (const dialog of dialogs) {
+                const buttons = dialog.querySelectorAll('button');
+                for (const btn of buttons) {
+                    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+                    if (/claim points/i.test(normalizeText(btn.textContent))) {
+                        return btn;
+                    }
+                }
+            }
+            return null;
+        }, 5000, 250);
+
+        if (!loadState()) return;
+
+        if (!claimActionBtn) {
+            stop();
+            showTaskCard({
+                progressText: 'All Done',
+                statusText: 'Completed (Claim button unavailable)',
+                delayText: 'Closing soon',
+                isCompleted: true,
+            });
+            return;
+        }
+
+        triggerReactPress(claimActionBtn, false);
+        console.log('[Rewards Script] Clicked Claim points button');
+        await sleep(3000);
+
+        const closeBtn = document.querySelector('[role="dialog"] button[aria-label="Close"], [role="dialog"] button[slot="close"]');
+        if (closeBtn) {
+            triggerReactPress(closeBtn, false);
+        }
+
+        stop();
+        showTaskCard({
+            progressText: `Claimed +${pendingPoints}`,
+            statusText: 'Completed',
+            delayText: 'Closing soon',
+            isCompleted: true,
+        });
+    };
+
+    // --- FLYOUT IFRAME HELPER (EXPLORE ACTIVATION) ---
+
+    const runFlyoutIframeHelper = () => {
+        let timer = null;
+        const poll = () => {
+            const state = loadState();
+            if (!state || state.phase !== 'run_explore_activate' || !state.currentExplore || state.currentExplore.activated) {
+                return;
+            }
+            const section = findSection('explore on bing');
+            if (!section) return;
+
+            const targetTitle = normalizeText(state.currentExplore.title).toLowerCase();
+            const cards = section.querySelectorAll('[role="group"] [role="link"], [role="group"] a');
+            for (const card of cards) {
+                if (!isCardActionable(card)) continue;
+                const { title } = getCardDetails(card);
+                if (title.toLowerCase() === targetTitle) {
+                    triggerReactPress(card, false);
+                    state.currentExplore.activated = true;
+                    saveState(state);
+                    clearInterval(timer);
+                    return;
+                }
+            }
+        };
+        timer = setInterval(poll, 500);
+        setTimeout(() => clearInterval(timer), flyoutActivateTimeoutMs + 2000);
+    };
+
+    // --- MENU REGISTRATION ---
+
+    const registerMenuCommand = () => {
+        if (!isTopFrame) return;
+        GM_registerMenuCommand('Start Tasks', () => start());
+        GM_registerMenuCommand('Start Daily & Claim Only', () => start('daily_only'));
+        GM_registerMenuCommand('Start Searches Only', () => start('search_only'));
+        GM_registerMenuCommand('Stop', () => {
+            stop();
+            removeTaskCard();
+        });
     };
 
     // --- SCRIPT ENTRY POINT ---
 
+    if (!isTopFrame && isRewardsHost) {
+        runFlyoutIframeHelper();
+        return;
+    }
+
     registerMenuCommand();
 
-    if (pathnames.includes(location.pathname)) {
-        insertStartBtn();
+    if (isRewardsHost) {
+        syncStartButton();
+        watchRewardsSpaRoutes();
+    }
 
-        const count = GM_getValue(countKey);
-        if (count && count > 0 && count <= searchTimes + 1) {
-            search();
-            return;
-        }
-
-        if (location.search === autoRunSearch) {
-            start();
+    const activeState = loadState();
+    if (activeState) {
+        switch (activeState.phase) {
+            case 'collect_dashboard':
+                handleCollectDashboard(activeState);
+                break;
+            case 'collect_earn':
+                handleCollectEarn(activeState);
+                break;
+            case 'run_daily_set':
+                if (isBingHost) {
+                    return; // Child tab opened by GM_openInTab; master tab on /dashboard manages progression
+                }
+                handleCollectDashboard(activeState);
+                break;
+            case 'run_explore_activate':
+                handleExploreActivate(activeState);
+                break;
+            case 'run_explore_search':
+                handleExploreSearchPage(activeState);
+                break;
+            case 'run_keep_earning':
+                if (isBingHost) {
+                    return; // Child tab opened by GM_openInTab; master tab on /earn manages progression
+                }
+                handleKeepEarningOnEarn(activeState);
+                break;
+            case 'run_searches':
+                handleRegularSearchPage(activeState);
+                break;
+            case 'run_claim':
+                handleClaimPhase(activeState);
+                break;
+            default:
+                stop();
+                break;
         }
         return;
     }
-})();
 
+    if (isAutoRunRequest()) {
+        start();
+    }
+})();
