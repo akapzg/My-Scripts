@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.5
+// @version      2.0.6
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -36,15 +36,14 @@
     const isRewardsHost = location.hostname === 'rewards.bing.com';
     const isBingHost = location.hostname === 'www.bing.com' || location.hostname === 'cn.bing.com';
 
-    // Only run in top frame, except allow rewards.bing.com flyout iframe for Explore activation
-    if (!isTopFrame && !isRewardsHost) {
+    // Only run in the top frame
+    if (!isTopFrame) {
         return;
     }
 
     const searchHost = 'https://www.bing.com';
     const rewardsDashboardUrl = 'https://rewards.bing.com/dashboard';
     const rewardsEarnUrl = 'https://rewards.bing.com/earn';
-    const exploreFlyoutUrl = 'https://www.bing.com/?form=ML2PCR&OCID=ML2PCR&PUBL=RewardsDO&CREA=ML2PCR&PC=ML2PCR&rwAutoFlyout=exb';
 
     const searchTimes = 30; // Total number of searches (PC and Mobile)
     const searchDelaySecondsMin = 15;
@@ -60,7 +59,6 @@
 
     const stateTTLMs = 30 * 60 * 1000; // 30 minutes
     const domWaitTimeoutMs = 8000; // 8 seconds
-    const flyoutActivateTimeoutMs = 15000; // 15 seconds
 
     const startBtn = true;
     const startBtnText = 'Start Tasks';
@@ -146,7 +144,7 @@
         { pattern: /restaurant|too tired to cook|dining|eat out/i, candidates: ['best restaurants near me', 'dinner restaurants near me'] },
         { pattern: /translate|translation/i, candidates: ['translate hello to spanish', 'english to french translation'] },
         { pattern: /videogame|video game|gaming/i, candidates: ['popular pc videogames', 'upcoming video games releases'] },
-        { pattern: /credit|know your score/i, candidates: ['credit score check', 'free credit report', 'check my credit score'] },
+        { pattern: /credit|know your score/i, candidates: ['credit report', 'free credit report', 'credit score check'] },
         { pattern: /mattress|sleep better/i, candidates: ['best mattress', 'top rated mattresses', 'mattress reviews'] },
         { pattern: /treat your pet|pet|furry friend/i, candidates: ['pet supplies', 'dog food and toys', 'pet store near me'] },
         { pattern: /weather|prepare for the weather/i, candidates: ['weather', 'weather forecast', 'upcoming weather'] },
@@ -872,14 +870,11 @@
     const advanceToExploreOrNext = state => {
         if (state.exploreQueue.length > 0) {
             const next = state.exploreQueue.shift();
-            state.phase = 'run_explore_activate';
             state.currentExplore = {
                 ...next,
-                activated: false,
                 index: state.exploreTotal - state.exploreQueue.length,
             };
-            saveState(state);
-            location.href = exploreFlyoutUrl;
+            executeExploreSearch(state);
             return;
         }
         state.phase = 'run_keep_earning';
@@ -1134,74 +1129,6 @@
         location.href = buildSearchUrl(current.keyword);
     };
 
-    const openRewardsFlyout = () => {
-        if (document.querySelector('#rewid-f iframe')) {
-            return true;
-        }
-        const target = document.querySelector('#rh_rwm .b_clickarea, #rh_rwm, #id_rh_w');
-        if (target) {
-            target.click();
-        }
-        return Boolean(document.querySelector('#rewid-f iframe'));
-    };
-
-    const handleExploreActivate = async state => {
-        if (!isBingHost || !state.currentExplore) {
-            advanceToKeepEarningOrSearches(state);
-            return;
-        }
-
-        const index = state.currentExplore.index || 1;
-        showTaskCard({
-            progressText: `Explore ${index} / ${state.exploreTotal}`,
-            statusText: `Activating: ${state.currentExplore.title}`,
-            delaySeconds: Math.ceil(flyoutActivateTimeoutMs / 1000),
-            passThrough: true,
-        });
-
-        await sleep(1500);
-        if (!loadState()) return;
-
-        for (let attempt = 1; attempt <= 4; attempt++) {
-            const latestCheck = loadState();
-            if (!latestCheck || latestCheck.phase !== 'run_explore_activate') return;
-            if (latestCheck.currentExplore?.activated) break;
-            if (openRewardsFlyout()) break;
-            console.log('[Rewards Script] Attempting to open Rewards flyout:', attempt);
-            await sleep(1500);
-        }
-
-        const activatedState = await waitForCondition(() => {
-            const latest = loadState();
-            if (!latest || latest.phase !== 'run_explore_activate') {
-                return { aborted: true };
-            }
-            if (latest.currentExplore && latest.currentExplore.activated) {
-                return latest;
-            }
-            return null;
-        }, flyoutActivateTimeoutMs, 500);
-
-        if (activatedState && activatedState.aborted) {
-            return;
-        }
-
-        const latest = loadState();
-        if (!latest) return;
-
-        if (activatedState) {
-            console.log('[Rewards Script] Explore activated via flyout:', activatedState.currentExplore.title);
-            await sleep(1500);
-            const postWait = loadState();
-            if (!postWait) return;
-            executeExploreSearch(postWait);
-            return;
-        }
-
-        console.log('[Rewards Script] Explore activation timed out, proceeding with search:', latest.currentExplore.title);
-        executeExploreSearch(latest);
-    };
-
     const handleExploreSearchPage = state => {
         if (!isBingHost) {
             advanceToExploreOrNext(state);
@@ -1373,40 +1300,9 @@
         });
     };
 
-    // --- FLYOUT IFRAME HELPER (EXPLORE ACTIVATION) ---
-
-    const runFlyoutIframeHelper = () => {
-        let timer = null;
-        const poll = () => {
-            const state = loadState();
-            if (!state || state.phase !== 'run_explore_activate' || !state.currentExplore || state.currentExplore.activated) {
-                return;
-            }
-            const section = findSection('explore on bing');
-            if (!section) return;
-
-            const targetTitle = normalizeText(state.currentExplore.title).toLowerCase();
-            const cards = section.querySelectorAll('[role="group"] [role="link"], [role="group"] a');
-            for (const card of cards) {
-                if (!isCardActionable(card)) continue;
-                const { title } = getCardDetails(card);
-                if (title.toLowerCase() === targetTitle) {
-                    triggerReactPress(card, false);
-                    state.currentExplore.activated = true;
-                    saveState(state);
-                    clearInterval(timer);
-                    return;
-                }
-            }
-        };
-        timer = setInterval(poll, 500);
-        setTimeout(() => clearInterval(timer), flyoutActivateTimeoutMs + 2000);
-    };
-
     // --- MENU REGISTRATION ---
 
     const registerMenuCommand = () => {
-        if (!isTopFrame) return;
         GM_registerMenuCommand('Start Tasks', () => start());
         GM_registerMenuCommand('Start Daily & Claim Only', () => start('daily_only'));
         GM_registerMenuCommand('Start Searches Only', () => start('search_only'));
@@ -1417,11 +1313,6 @@
     };
 
     // --- SCRIPT ENTRY POINT ---
-
-    if (!isTopFrame && isRewardsHost) {
-        runFlyoutIframeHelper();
-        return;
-    }
 
     registerMenuCommand();
 
@@ -1444,9 +1335,6 @@
                     return; // Child tab opened by GM_openInTab; master tab on /dashboard manages progression
                 }
                 handleCollectDashboard(activeState);
-                break;
-            case 'run_explore_activate':
-                handleExploreActivate(activeState);
                 break;
             case 'run_explore_search':
                 handleExploreSearchPage(activeState);
