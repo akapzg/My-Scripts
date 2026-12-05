@@ -13,3 +13,4 @@ Before running any script, you must review and understand its code. If you have 
 ## Agent skills / Agent 技能
 
 - [Bark Push](skills/bark-push/SKILL.md) — Send Bark notifications from an agent using a device URL stored locally. / 接入 Bark 推送，真实设备地址仅保存在本机。
+- [I Have ADHD](skills/i-have-adhd/SKILL.md) — Make replies easier to scan and act on. / 让回复重点靠前、便于扫读和执行。
