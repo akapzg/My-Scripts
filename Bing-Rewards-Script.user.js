@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.8
+// @version      2.0.9
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -551,9 +551,10 @@
 
     const collectExploreCards = () => {
         const section = findSection('explore on bing');
-        if (!section) return [];
+        if (!section) return { items: [], elements: [] };
         const cards = section.querySelectorAll('[role="group"] a, [role="group"] [role="link"]');
         const items = [];
+        const elements = [];
         for (const card of cards) {
             if (!isCardActionable(card)) continue;
             const { title, description, href } = getCardDetails(card);
@@ -564,8 +565,9 @@
                 entryUrl: isAllowedBingUrl(href) ? href : exploreEntryUrl,
                 keyword: resolveExploreKeyword(title, description),
             });
+            elements.push(card);
         }
-        return items;
+        return { items, elements };
     };
 
     const findReadyToClaimButton = () => {
@@ -734,6 +736,32 @@
         const param = `?q=${encodeURIComponent(keyword)}&form=QBLH&sp=-1&lq=0&pq=${pq}&sc=0-0&qs=n&sk=&cvid=${generateRandomString(32)}&brs=1`;
         GM_setValue(searchParamKey, param);
         return `${searchHost}/search${param}`;
+    };
+
+    const submitBingSearchBox = keyword => {
+        const form = document.getElementById('sb_form');
+        const input = document.getElementById('sb_form_q');
+        if (form && input) {
+            input.focus();
+            input.value = keyword;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            try {
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit();
+                } else {
+                    form.submit();
+                }
+            } catch (_) {
+                form.submit();
+            }
+            setTimeout(() => {
+                location.href = buildSearchUrl(keyword);
+            }, 3000);
+            return true;
+        }
+        location.href = buildSearchUrl(keyword);
+        return false;
     };
 
     // --- UI: FLOATING BUTTON & TASK CARD ---
@@ -1254,7 +1282,7 @@
         await sleep(1000);
         if (!loadState()) return;
 
-        const exploreItems = collectExploreCards();
+        const { items: exploreItems, elements: exploreElements } = collectExploreCards();
         const keepEarningCards = collectActionableLinkElements('keep earning');
         appendRunLog(
             'earn',
@@ -1262,6 +1290,14 @@
         );
         if (exploreItems.length > 0) {
             appendRunLog('earn', 'Explore queue: ' + exploreItems.map(item => `"${item.title}" -> "${item.keyword}"`).join('; '));
+            for (const el of exploreElements) {
+                triggerReactPress(el, true);
+                await sleep(300);
+                if (!loadState()) return;
+            }
+            await sleep(1000);
+            if (!loadState()) return;
+            appendRunLog('earn', `Pressed ${exploreElements.length} Explore card(s) on /earn`);
         }
 
         state.exploreQueue = exploreItems;
@@ -1323,12 +1359,13 @@
             advanceToKeepEarningOrSearches(state);
             return;
         }
-        appendRunLog('explore', `${current.index}/${state.exploreTotal} "${current.title}" -> "${current.keyword}"`);
+        const hasForm = Boolean(document.getElementById('sb_form') && document.getElementById('sb_form_q'));
+        appendRunLog('explore', `${current.index}/${state.exploreTotal} "${current.title}" -> "${current.keyword}" (via=${hasForm ? 'sb_form' : 'url'})`);
         recordExploreAttempt(current.title);
         state.searchCount += 1;
         state.phase = 'run_explore_search';
         saveState(state);
-        location.href = buildSearchUrl(current.keyword);
+        submitBingSearchBox(current.keyword);
     };
 
     const handleExploreSearchPage = state => {
