@@ -9,3 +9,7 @@ The author is not responsible for any direct or indirect consequences that may a
 Code Safety: 
 
 Before running any script, you must review and understand its code. If you have any concerns about its safety or functionality, do not run it.
+
+## Agent skills / Agent 技能
+
+- [Bark Push](skills/bark-push/SKILL.md) — Send Bark notifications from an agent using a device URL stored locally. / 接入 Bark 推送，真实设备地址仅保存在本机。
