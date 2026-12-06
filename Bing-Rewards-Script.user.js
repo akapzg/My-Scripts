@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.9
+// @version      2.0.10
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -159,7 +159,9 @@
         { pattern: /recipe|cook|dinner|meal/i, candidates: ['easy weeknight dinner recipes', 'healthy chicken dinner recipes'] },
         { pattern: /movie|cinema|film|showtime/i, candidates: ['new movies in theaters', 'movie showtimes near me'] },
         { pattern: /lyric|music|song|playlist/i, candidates: ['top pop song lyrics', 'trending songs this week'] },
-        { pattern: /shop|deal|discount|bargain/i, candidates: ['best tech deals online', 'online shopping deals today'] },
+        { pattern: /shop|deal|discount|bargain/i, candidates: ['shopping list milk', 'grocery shopping list', 'online shopping deals today'] },
+        { pattern: /insurance|protect what matters/i, candidates: ['best insurance plans', 'car insurance quotes', 'home insurance plans'] },
+        { pattern: /loan|mortgage|plan your future/i, candidates: ['personal loans', 'student loan options', 'compare personal and student loans'] },
         { pattern: /workout|fitness|exercise|health/i, candidates: ['30 minute home workout', 'beginner strength training routine'] },
         { pattern: /stock|market|currency|exchange|finance/i, candidates: ['usd to aud exchange rate', 'sp 500 stock market today'] },
         { pattern: /sport|match|score|schedule|who won|team won|recent game/i, candidates: ['nba game scores', 'premier league match results', 'afl game scores'] },
