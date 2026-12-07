@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.11
+// @version      2.0.12
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -62,6 +62,8 @@
     const stateTTLMs = 30 * 60 * 1000; // 30 minutes
     const domWaitTimeoutMs = 8000; // 8 seconds
     const earnDomWaitTimeoutMs = 15000; // 15 seconds for /earn cold load
+    const loginWaitTimeoutMs = 20000; // 20 seconds for /dashboard login & cold hydration
+    const maxLoginRetries = 1;
 
     const startBtn = true;
     const startBtnText = 'Start Tasks';
@@ -399,6 +401,7 @@
         mode,
         autoRun: Boolean(autoRun),
         phase: 'collect_dashboard',
+        loginRetries: 0,
         dailySetQueue: [],
         dailySetTotal: 0,
         exploreQueue: [],
@@ -1192,24 +1195,50 @@
             return;
         }
 
+        const retryCount = state.loginRetries || 0;
         showTaskCard({
             progressText: 'Login Check',
-            statusText: 'Verifying Rewards session...',
+            statusText: retryCount > 0
+                ? `Verifying Rewards session (retry ${retryCount}/${maxLoginRetries})...`
+                : 'Verifying Rewards session...',
             delayText: 'Please wait',
         });
 
         const loggedIn = await waitForCondition(
-            () => (allowEarnPage && location.pathname.startsWith('/earn'))
-                ? (sectionHasCards('explore on bing') || sectionHasCards('keep earning'))
-                : (sectionHasCards('daily set') || findReadyToClaimButton() || document.querySelector('main a[href="/redeem"], main a[href*="/redeem"]')),
-            domWaitTimeoutMs
+            () => {
+                if (!loadState()) return 'stopped';
+                return (allowEarnPage && location.pathname.startsWith('/earn'))
+                    ? (sectionHasCards('explore on bing') || sectionHasCards('keep earning'))
+                    : isDashboardLoggedInDom();
+            },
+            loginWaitTimeoutMs
         );
 
-        if (!loadState()) return; // Stopped by user
+        const latestState = loadState();
+        if (!latestState || loggedIn === 'stopped') return; // Stopped by user
 
         if (!loggedIn) {
-            appendRunLog('dashboard', 'Login check failed');
-            finishTask(state, {
+            const currentRetries = latestState.loginRetries || 0;
+            if (currentRetries < maxLoginRetries) {
+                latestState.loginRetries = currentRetries + 1;
+                saveState(latestState);
+                appendRunLog(
+                    'dashboard',
+                    `Login check timed out (${Math.round(loginWaitTimeoutMs / 1000)}s); reloading (retry ${latestState.loginRetries}/${maxLoginRetries})`
+                );
+                showTaskCard({
+                    progressText: 'Login Check',
+                    statusText: 'Session still loading, reloading...',
+                    delayText: `Retry ${latestState.loginRetries}/${maxLoginRetries}`,
+                });
+                location.href = rewardsDashboardUrl;
+                return;
+            }
+            appendRunLog(
+                'dashboard',
+                `Login check failed after ${currentRetries} retry (${Math.round(loginWaitTimeoutMs / 1000)}s each) | path=${location.pathname} title="${normalizeText(document.title).slice(0, 60)}"`
+            );
+            finishTask(latestState, {
                 progressText: 'Stopped',
                 statusText: 'Not logged in',
                 delayText: 'Sign in to Microsoft Rewards first',
@@ -1217,16 +1246,16 @@
             return;
         }
 
-        if (state.mode === 'search_only') {
+        if (latestState.mode === 'search_only') {
             appendRunLog('dashboard', 'Login verified; mode=search_only -> bing.com');
-            state.phase = 'run_searches';
-            saveState(state);
+            latestState.phase = 'run_searches';
+            saveState(latestState);
             location.href = `${searchHost}/`;
             return;
         }
 
-        if (findSection('daily set') && !sectionHasCards('daily set')) {
-            await waitForCondition(() => sectionHasCards('daily set'), 3000);
+        if (!sectionHasCards('daily set')) {
+            await waitForCondition(() => !loadState() || sectionHasCards('daily set'), 6000);
         }
         await sleep(1000);
         if (!loadState()) return;
@@ -1235,9 +1264,9 @@
         appendRunLog('dashboard', `DailySet=${dailySetCards.length}${dailySetCards.length ? ' [' + dailySetCards.map(c => c.title).join(', ') + ']' : ''}`);
 
         if (dailySetCards.length > 0) {
-            state.phase = 'run_daily_set';
-            state.dailySetTotal = dailySetCards.length;
-            saveState(state);
+            latestState.phase = 'run_daily_set';
+            latestState.dailySetTotal = dailySetCards.length;
+            saveState(latestState);
 
             const completed = await runPressAndOpenTasks('Daily Set', dailySetCards);
             if (!completed || !loadState()) return;
