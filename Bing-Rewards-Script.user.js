@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.12
+// @version      2.0.13
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -165,6 +165,9 @@
         { pattern: /haircare|fragrance|beauty|skincare|freshen up your routine/i, candidates: ['haircare product', 'beauty and haircare products', 'fragrance products'] },
         { pattern: /cell phone|mobile plan|phone plan|talk, text, save/i, candidates: ['cell phone plans', 'best cell phone plans', 'compare mobile phone plans'] },
         { pattern: /internet plan|broadband|fiber internet|wi-?fi plan/i, candidates: ['internet plans', 'best internet plans near me', 'compare home internet plans'] },
+        { pattern: /rental car|car rental|rent a car|drive your way/i, candidates: ['rental cars', 'rental cars near me', 'car rental deals'] },
+        { pattern: /savings account|checking.*account|bank smarter|bank account/i, candidates: ['savings accounts options', 'checking and savings accounts', 'best savings account rates'] },
+        { pattern: /concert|catch the show|live show|event tickets/i, candidates: ['concert tickets', 'concert tickets near me', 'upcoming concerts near me'] },
         { pattern: /shop|deal|discount|bargain/i, candidates: ['shopping list milk', 'grocery shopping list', 'online shopping deals today'] },
         { pattern: /insurance|protect what matters/i, candidates: ['best insurance plans', 'car insurance quotes', 'home insurance plans'] },
         { pattern: /loan|mortgage|plan your future/i, candidates: ['personal loans', 'student loan options', 'compare personal and student loans'] },
