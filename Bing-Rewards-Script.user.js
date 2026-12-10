@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.15
+// @version      2.0.16
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -175,7 +175,9 @@
         { pattern: /loan|mortgage|plan your future/i, candidates: ['personal loans', 'student loan options', 'compare personal and student loans'] },
         { pattern: /symptom|health condition|feeling symptoms|illness|disease/i, candidates: ['health condition symptoms', 'flu symptoms', 'cold symptoms'] },
         { pattern: /workout|fitness|exercise|health/i, candidates: ['30 minute home workout', 'beginner strength training routine'] },
-        { pattern: /stock|market|currency|exchange|finance/i, candidates: ['usd to aud exchange rate', 'sp 500 stock market today'] },
+        { pattern: /time zone|what time is it/i, candidates: ['current time in tokyo', 'current time in london', 'time in new york'] },
+        { pattern: /stock|how's the economy|share price/i, candidates: ['msft stock price', 'aapl stock price', 'nvda stock price'] },
+        { pattern: /currency|exchange|market|finance/i, candidates: ['usd to aud exchange rate', 'sp 500 stock market today'] },
         { pattern: /sport|match|score|schedule|who won|team won|recent game/i, candidates: ['nba game scores', 'premier league match results', 'afl game scores'] },
         { pattern: /news|headline|breaking/i, candidates: ['world news headlines today', 'latest technology news'] },
         { pattern: /coffee|cafe|directions|map/i, candidates: ['coffee shops near me', 'best cafes nearby'] },
