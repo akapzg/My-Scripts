@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.17
+// @version      2.0.18
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -61,9 +61,12 @@
 
     const stateTTLMs = 30 * 60 * 1000; // 30 minutes
     const domWaitTimeoutMs = 8000; // 8 seconds
-    const earnDomWaitTimeoutMs = 15000; // 15 seconds for /earn cold load
+    const earnDomWaitTimeoutMs = 20000; // 20 seconds for /earn cold load
+    const maxEarnRetries = 1;
     const loginWaitTimeoutMs = 20000; // 20 seconds for /dashboard login & cold hydration
     const maxLoginRetries = 1;
+    const claimWaitTimeoutMs = 20000; // 20 seconds for /dashboard Ready to claim hydration
+    const maxClaimRetries = 1;
 
     const startBtn = true;
     const startBtnText = 'Start Tasks';
@@ -74,6 +77,7 @@
     const stateKey = 'rewards_task_state_v2';
     const exploreAttemptsKey = 'rewards_explore_attempts_v2';
     const runLogsKey = 'rewards_run_logs_v1';
+    const masterTabKey = 'rewards_master_run_id_v1';
     const maxStoredRuns = 3;
 
     const currentYear = new Date().getFullYear();
@@ -409,8 +413,12 @@
     const createInitialState = (mode, autoRun = false) => ({
         mode,
         autoRun: Boolean(autoRun),
+        runId: `${Date.now()}_${generateRandomString(6)}`,
         phase: 'collect_dashboard',
         loginRetries: 0,
+        earnRetries: 0,
+        claimRetries: 0,
+        keepEarningRunning: false,
         dailySetQueue: [],
         dailySetTotal: 0,
         exploreQueue: [],
@@ -421,6 +429,35 @@
         searchCount: 0,
         updatedAt: Date.now(),
     });
+
+    const markMasterTab = runId => {
+        if (!runId) return;
+        try {
+            sessionStorage.setItem(masterTabKey, runId);
+        } catch (_) {}
+    };
+
+    const isMasterTab = runId => {
+        if (!runId) return true;
+        try {
+            return sessionStorage.getItem(masterTabKey) === runId;
+        } catch (_) {
+            return true;
+        }
+    };
+
+    const appendChildTabHash = href => {
+        try {
+            const url = new URL(href, location.origin);
+            const cleanHash = (url.hash || '').replace(/^#/, '');
+            url.hash = cleanHash ? `${cleanHash}&rw_child=1` : 'rw_child=1';
+            return url.toString();
+        } catch (_) {
+            return href;
+        }
+    };
+
+    const isChildTabMarker = () => /(?:#|&)rw_child=1\b/i.test(location.hash || '');
 
     // --- DOM & KEYWORD HELPERS ---
 
@@ -468,6 +505,17 @@
         const section = findSection(sectionName);
         if (!section) return false;
         return section.querySelectorAll('[role="group"] a, [role="group"] [role="link"]').length > 0;
+    };
+
+    const ensureSectionExpanded = sectionName => {
+        const section = findSection(sectionName);
+        if (!section) return false;
+        const toggleBtn = section.querySelector('button[aria-expanded="false"]');
+        if (toggleBtn) {
+            triggerReactPress(toggleBtn, false);
+            return true;
+        }
+        return false;
     };
 
     const triggerReactPress = (element, preventDefaultNavigation = false) => {
@@ -1069,6 +1117,7 @@
         GM_setValue(countKey, 0);
         const state = createInitialState(mode, autoRun);
         saveState(state);
+        markMasterTab(state.runId);
         startRunLog(mode, autoRun);
         syncStartButton();
 
@@ -1157,7 +1206,7 @@
 
             let openedTab = null;
             if (typeof GM_openInTab === 'function' && isAllowedBingUrl(item.href)) {
-                openedTab = GM_openInTab(item.href, { active: true, insert: true, setParent: true });
+                openedTab = GM_openInTab(appendChildTabHash(item.href), { active: true, insert: true, setParent: true });
             }
 
             const dwellSeconds = randomInt(clickTaskDelaySecondsMin, clickTaskDelaySecondsMax);
@@ -1185,7 +1234,9 @@
 
     const runKeepEarningFromDom = async (state, keepEarningCards) => {
         if (keepEarningCards.length > 0) {
+            markMasterTab(state.runId);
             state.phase = 'run_keep_earning';
+            state.keepEarningRunning = true;
             state.keepEarningTotal = keepEarningCards.length;
             saveState(state);
 
@@ -1195,6 +1246,7 @@
 
         const latest = loadState();
         if (!latest) return;
+        latest.keepEarningRunning = false;
         advanceToKeepEarningOrSearches(latest);
     };
 
@@ -1203,6 +1255,8 @@
             location.href = rewardsDashboardUrl;
             return;
         }
+
+        markMasterTab(state.runId);
 
         const retryCount = state.loginRetries || 0;
         showTaskCard({
@@ -1294,33 +1348,76 @@
             return;
         }
 
+        const earnRetryCount = state.earnRetries || 0;
         showTaskCard({
             progressText: 'Collecting',
-            statusText: 'Scanning Explore & Keep earning...',
+            statusText: earnRetryCount > 0
+                ? `Scanning Explore & Keep earning (retry ${earnRetryCount}/${maxEarnRetries})...`
+                : 'Scanning Explore & Keep earning...',
             delayText: 'Please wait',
         });
 
         let hydrated = await waitForCondition(
-            () => sectionHasCards('explore on bing') && sectionHasCards('keep earning'),
+            () => {
+                if (!loadState()) return 'stopped';
+                return sectionHasCards('explore on bing') && sectionHasCards('keep earning');
+            },
             earnDomWaitTimeoutMs
         );
-        const bothReady = Boolean(hydrated);
-        if (!bothReady && loadState()) {
-            hydrated = await waitForCondition(
-                () => sectionHasCards('explore on bing') || sectionHasCards('keep earning'),
-                3000
-            );
-        }
-        if (!loadState()) return;
+        if (!loadState() || hydrated === 'stopped') return;
 
-        if (!hydrated && !isEarnLoggedInDom()) {
-            appendRunLog('earn', 'Earn page unavailable');
-            finishTask(state, {
-                progressText: 'Stopped',
-                statusText: 'Earn page unavailable',
-                delayText: 'Check login status and retry',
-            });
-            return;
+        const bothReady = Boolean(hydrated);
+        if (!bothReady) {
+            const expandedExplore = ensureSectionExpanded('explore on bing');
+            const expandedKeep = ensureSectionExpanded('keep earning');
+            if (expandedExplore || expandedKeep) {
+                appendRunLog('earn', 'Expanded collapsed /earn section(s)');
+            }
+            hydrated = await waitForCondition(
+                () => {
+                    if (!loadState()) return 'stopped';
+                    return sectionHasCards('explore on bing') || sectionHasCards('keep earning');
+                },
+                4000
+            );
+            if (!loadState() || hydrated === 'stopped') return;
+        }
+
+        const latestState = loadState();
+        if (!latestState) return;
+
+        const exploreReady = sectionHasCards('explore on bing');
+        const keepReady = sectionHasCards('keep earning');
+        if (!exploreReady && !keepReady) {
+            const currentRetries = latestState.earnRetries || 0;
+            if (currentRetries < maxEarnRetries) {
+                latestState.earnRetries = currentRetries + 1;
+                saveState(latestState);
+                appendRunLog(
+                    'earn',
+                    `Earn cards empty after ${Math.round(earnDomWaitTimeoutMs / 1000)}s (headings=${isEarnLoggedInDom()}); reloading (retry ${latestState.earnRetries}/${maxEarnRetries})`
+                );
+                showTaskCard({
+                    progressText: 'Collecting',
+                    statusText: 'Earn cards still loading, reloading...',
+                    delayText: `Retry ${latestState.earnRetries}/${maxEarnRetries}`,
+                });
+                location.href = rewardsEarnUrl;
+                return;
+            }
+            if (!isEarnLoggedInDom()) {
+                appendRunLog('earn', 'Earn page unavailable');
+                finishTask(latestState, {
+                    progressText: 'Stopped',
+                    statusText: 'Earn page unavailable',
+                    delayText: 'Check login status and retry',
+                });
+                return;
+            }
+            appendRunLog(
+                'earn',
+                `Earn cards still empty after ${currentRetries} retry | path=${location.pathname} title="${normalizeText(document.title).slice(0, 60)}"`
+            );
         }
 
         await sleep(1000);
@@ -1344,17 +1441,17 @@
             appendRunLog('earn', `Pressed ${exploreElements.length} Explore card(s) on /earn`);
         }
 
-        state.exploreQueue = exploreItems;
-        state.exploreTotal = exploreItems.length;
-        state.keepEarningTotal = keepEarningCards.length;
-        saveState(state);
+        latestState.exploreQueue = exploreItems;
+        latestState.exploreTotal = exploreItems.length;
+        latestState.keepEarningTotal = keepEarningCards.length;
+        saveState(latestState);
 
         if (exploreItems.length > 0) {
-            advanceToExploreOrNext(state);
+            advanceToExploreOrNext(latestState);
             return;
         }
 
-        await runKeepEarningFromDom(state, keepEarningCards);
+        await runKeepEarningFromDom(latestState, keepEarningCards);
     };
 
     const handleKeepEarningOnEarn = async state => {
@@ -1501,21 +1598,47 @@
             return;
         }
 
+        const claimRetryCount = state.claimRetries || 0;
         showTaskCard({
             progressText: 'Claim Points',
-            statusText: 'Checking Ready to claim...',
+            statusText: claimRetryCount > 0
+                ? `Checking Ready to claim (retry ${claimRetryCount}/${maxClaimRetries})...`
+                : 'Checking Ready to claim...',
             delayText: 'Please wait',
         });
 
         const claimCardBtn = await waitForCondition(() => {
+            if (!loadState()) return 'stopped';
             const btn = findReadyToClaimButton();
             return btn && getPendingClaimPoints(btn) > 0 ? btn : null;
-        }, 12000);
-        if (!loadState()) return;
+        }, claimWaitTimeoutMs);
+        const latestState = loadState();
+        if (!latestState || claimCardBtn === 'stopped') return;
 
         if (!claimCardBtn) {
-            appendRunLog('claim', 'No pending claim points found');
-            finishTask(state, {
+            const rawBtn = findReadyToClaimButton();
+            const rawPoints = rawBtn ? getPendingClaimPoints(rawBtn) : null;
+            const currentRetries = latestState.claimRetries || 0;
+            if (currentRetries < maxClaimRetries) {
+                latestState.claimRetries = currentRetries + 1;
+                saveState(latestState);
+                appendRunLog(
+                    'claim',
+                    `No pending points yet (${Math.round(claimWaitTimeoutMs / 1000)}s, btnFound=${Boolean(rawBtn)}, rawPoints=${rawPoints}); reloading (retry ${latestState.claimRetries}/${maxClaimRetries})`
+                );
+                showTaskCard({
+                    progressText: 'Claim Points',
+                    statusText: 'Refreshing Ready to claim...',
+                    delayText: `Retry ${latestState.claimRetries}/${maxClaimRetries}`,
+                });
+                location.href = rewardsDashboardUrl;
+                return;
+            }
+            appendRunLog(
+                'claim',
+                `No pending claim points found after ${currentRetries} retry (btnFound=${Boolean(rawBtn)}, rawPoints=${rawPoints})`
+            );
+            finishTask(latestState, {
                 progressText: 'All Done',
                 statusText: 'Completed (No pending points)',
             });
@@ -1550,7 +1673,7 @@
 
         if (!claimActionBtn) {
             appendRunLog('claim', 'Claim button unavailable after retries');
-            finishTask(state, {
+            finishTask(latestState, {
                 progressText: 'All Done',
                 statusText: 'Completed (Claim button unavailable)',
             });
@@ -1578,7 +1701,7 @@
             triggerReactPress(closeBtn, false);
         }
 
-        finishTask(state, {
+        finishTask(latestState, {
             progressText: `Claimed +${pendingPoints}`,
             statusText: 'Completed',
         });
@@ -1604,6 +1727,10 @@
 
     registerMenuCommand();
 
+    if (isChildTabMarker()) {
+        return; // Child tab opened by GM_openInTab
+    }
+
     if (isRewardsHost) {
         syncStartButton();
         watchRewardsSpaRoutes();
@@ -1619,7 +1746,7 @@
                 handleCollectEarn(activeState);
                 break;
             case 'run_daily_set':
-                if (isBingHost) {
+                if (isBingHost || (isRewardsHost && activeState.runId && !isMasterTab(activeState.runId))) {
                     return; // Child tab opened by GM_openInTab; master tab on /dashboard manages progression
                 }
                 handleCollectDashboard(activeState);
@@ -1631,7 +1758,7 @@
                 handleExploreSearchPage(activeState);
                 break;
             case 'run_keep_earning':
-                if (isBingHost) {
+                if (isBingHost || (isRewardsHost && activeState.keepEarningRunning && activeState.runId && !isMasterTab(activeState.runId))) {
                     return; // Child tab opened by GM_openInTab; master tab on /earn manages progression
                 }
                 handleKeepEarningOnEarn(activeState);
