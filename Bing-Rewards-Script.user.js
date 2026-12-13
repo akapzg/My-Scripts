@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.18
+// @version      2.0.19
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -155,6 +155,7 @@
         { pattern: /restaurant|too tired to cook|dining|eat out/i, candidates: ['best restaurants near me', 'dinner restaurants near me'] },
         { pattern: /translate|translation/i, candidates: ['translate hello to spanish', 'english to french translation'] },
         { pattern: /videogame|video game|gaming/i, candidates: ['popular pc videogames', 'upcoming video games releases'] },
+        { pattern: /credit card|swipe smart/i, candidates: ['best rewards credit cards', 'credit cards', 'compare credit cards'] },
         { pattern: /credit|know your score/i, candidates: ['credit report', 'free credit report', 'credit score check'] },
         { pattern: /mattress|sleep better/i, candidates: ['best mattress', 'top rated mattresses', 'mattress reviews'] },
         { pattern: /treat your pet|pet|furry friend/i, candidates: ['pet supplies', 'dog food and toys', 'pet store near me'] },
