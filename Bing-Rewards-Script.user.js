@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.19
+// @version      2.0.20
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -162,6 +162,7 @@
         { pattern: /weather|prepare for the weather/i, candidates: ['weather', 'weather forecast', 'upcoming weather'] },
         { pattern: /flight|airline|airfare/i, candidates: ['cheap flights to sydney', 'compare flight prices online'] },
         { pattern: /hotel|stay|accommodation|vacation|places to stay/i, candidates: ['hotels near me', 'best hotels to stay', 'book a hotel'] },
+        { pattern: /resort|all-inclusive|relax completely/i, candidates: ['all-inclusive resorts', 'best all-inclusive resorts', 'all-inclusive resort getaway'] },
         { pattern: /jewelry|jewellery|shine bright|necklace|bracelet/i, candidates: ['jewelry store near me', 'buy jewelry online', 'gold necklace jewelry'] },
         { pattern: /recipe|cook|dinner|meal/i, candidates: ['easy weeknight dinner recipes', 'healthy chicken dinner recipes'] },
         { pattern: /movie|cinema|film|showtime/i, candidates: ['new movies in theaters', 'movie showtimes near me'] },
@@ -187,7 +188,7 @@
         { pattern: /sport|match|score|schedule|who won|team won|recent game/i, candidates: ['nba game scores', 'premier league match results', 'afl game scores'] },
         { pattern: /news|headline|breaking/i, candidates: ['world news headlines today', 'latest technology news'] },
         { pattern: /coffee|cafe|directions|map/i, candidates: ['coffee shops near me', 'best cafes nearby'] },
-        { pattern: /book|novel|read|author/i, candidates: ['bestselling fiction books', 'popular mystery book reviews'] },
+        { pattern: /\bbooks\b|\bnovel\b|\bauthor\b|\bebook\b|read a book|find a book|book review/i, candidates: ['bestselling fiction books', 'popular mystery book reviews'] },
         { pattern: /define|dictionary|meaning|word/i, candidates: ['define serendipity', 'dictionary word of the day'] },
         { pattern: /job|career|resume|interview/i, candidates: ['resume writing tips', 'common job interview questions'] }
     ];
