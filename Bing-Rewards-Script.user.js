@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.20
+// @version      2.0.21
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -177,7 +177,9 @@
         { pattern: /airport parking|park with ease|parking/i, candidates: ['airport parking', 'airport parking rates', 'cheap airport parking near me'] },
         { pattern: /streaming|stream your favorites|tv bundle/i, candidates: ['streaming platforms', 'best streaming services', 'streaming bundles'] },
         { pattern: /coupon|promo code|save more today/i, candidates: ['coupon codes', 'promo codes and discounts', 'online discount codes'] },
-        { pattern: /shop|deal|discount|bargain/i, candidates: ['shopping list milk', 'grocery shopping list', 'online shopping deals today'] },
+        { pattern: /new and used car|used car|hit the road|buy a car|car deals/i, candidates: ['used cars for sale', 'new and used cars for sale', 'used cars near me'] },
+        { pattern: /home upgrade|upgrade your space|home improvement|remodel|renovation/i, candidates: ['home upgrade', 'home improvement tools', 'home renovation ideas'] },
+        { pattern: /shopping list|find deals on bing|shopping|bargain/i, candidates: ['shopping list milk', 'grocery shopping list', 'online shopping deals today'] },
         { pattern: /insurance|protect what matters/i, candidates: ['best insurance plans', 'car insurance quotes', 'home insurance plans'] },
         { pattern: /loan|mortgage|plan your future/i, candidates: ['personal loans', 'student loan options', 'compare personal and student loans'] },
         { pattern: /symptom|health condition|feeling symptoms|illness|disease/i, candidates: ['health condition symptoms', 'flu symptoms', 'cold symptoms'] },
