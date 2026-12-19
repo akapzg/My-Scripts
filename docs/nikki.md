@@ -65,11 +65,11 @@ rules:
 
 > Note: Confirm whether your Nikki version merges or overwrites list fields (`fake-ip-filter`, `rules`) in Mixin. If it overwrites lists, configure the local `DOMAIN-SUFFIX` rule in Nikki's dedicated **Rule (规则混入)** / prepend UI instead of pasting a raw `rules:` block.
 
-## 4. Chengdu vs. Perth Router Policy Matrix
+## 4. Mainland China vs. Overseas Router Policy Matrix
 
 With `profile.store-selected: true`, both routers subscribe to the **same** `rules/nikki.yaml` and remember their panel choices across reboots:
 
-| Group | Chengdu Router (default out of the box) | Perth Router (flip once in dashboard) |
+| Group | Mainland China Router (default out of the box) | Overseas Router (flip once in dashboard) |
 | --- | --- | --- |
 | `默认代理` | `自动优选` (HK + SG + AU self-hosted) | `DIRECT` |
 | `TikTok` | `新加坡节点` | `DIRECT` |
