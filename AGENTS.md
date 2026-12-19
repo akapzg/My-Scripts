@@ -7,7 +7,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 | Path | Purpose | Status |
 | --- | --- | --- |
 | `Bing-Rewards-Script.user.js` | Tampermonkey script for Microsoft Rewards (`v2.0.21`) | Path frozen (raw `@updateURL`) |
-| `youtube-immersive-enhancer.user.js` | Tampermonkey script for YouTube playback & ad/UI cleanup | Path frozen (raw `@updateURL`) |
+| `youtube-immersive-enhancer.user.js` | Tampermonkey script for YouTube playback & ad/UI cleanup (`v1.7.1`, PC & iPad Safari desktop mode) | Path frozen (raw `@updateURL`) |
 | `ChinaGov.list` | Proxy rule list for mainland government/civic domains (referenced by `shadowrocket_rules.conf`) | Path frozen (subscription URL) |
 | `shadowrocket_rules.conf` | Shadowrocket configuration & routing rules (references `ChinaGov.list`) | Path frozen (subscription URL) |
 | `openwrt-docker-firewall-guide/` | OpenWrt Docker firewall deployment guide | Multi-file guide |
@@ -19,6 +19,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 1. **Freeze published paths**: NEVER move or rename existing root-level `.user.js`, `.list`, or `.conf` files. External Tampermonkey `@updateURL` headers and proxy subscriptions hardcode their raw GitHub URLs.
 2. **Scoped commits only**: Always inspect `git status --short` and `git add` only the files modified for the current task. Never delete or reformat unrelated files.
 3. **Public repository hygiene**: NEVER commit internal IPs, hostnames, passwords, cookies, tokens, Bark device URLs, airport subscription URLs, self-hosted node addresses/UUIDs/keys (keep `shadowrocket_rules.conf` `[Proxy]` empty), or personal account notes.
+4. **Userscript release hygiene**: Whenever editing any `.user.js` file, always bump `// @version` (otherwise Tampermonkey / iPad Safari `@updateURL` will not detect updates) and run a JS syntax check (`node --check <file>` when Node is available).
 
 ## Placement Policy for New Scripts & Assets
 
@@ -33,6 +34,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 
 - Before editing `Bing-Rewards-Script.user.js`, read [`docs/bing-rewards.md`](docs/bing-rewards.md).
 - Before editing `shadowrocket_rules.conf` or `ChinaGov.list`, read [`docs/shadowrocket.md`](docs/shadowrocket.md).
+- Before editing `youtube-immersive-enhancer.user.js`, read [`docs/youtube-immersive-enhancer.md`](docs/youtube-immersive-enhancer.md).
 - For all other files, follow the file's own header comments and conventions.
 
 ## Private Ops Storage (Google Drive — Restricted)
