@@ -10,6 +10,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 | `youtube-immersive-enhancer.user.js` | Tampermonkey script for YouTube playback & ad/UI cleanup (`v1.7.1`, PC & iPad Safari desktop mode) | Path frozen (raw `@updateURL`) |
 | `ChinaGov.list` | Proxy rule list for mainland government/civic domains (referenced by `shadowrocket_rules.conf`) | Path frozen (subscription URL) |
 | `shadowrocket_rules.conf` | Shadowrocket configuration & routing rules (references `ChinaGov.list`) | Path frozen (subscription URL) |
+| `rules/nikki.yaml` | Unified OpenWrt Nikki (Mihomo) configuration (references `ChinaGov.list`) | Path frozen (subscription URL) |
 | `openwrt-docker-firewall-guide/` | OpenWrt Docker firewall deployment guide | Multi-file guide |
 | `skills/` | Agent skills (`bark-push`, `i-have-adhd`) | Skill packages |
 | `docs/` | Per-project maintenance & handoff docs | Active docs |
@@ -34,6 +35,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 
 - Before editing `Bing-Rewards-Script.user.js`, read [`docs/bing-rewards.md`](docs/bing-rewards.md).
 - Before editing `shadowrocket_rules.conf` or `ChinaGov.list`, read [`docs/shadowrocket.md`](docs/shadowrocket.md).
+- Before editing `rules/nikki.yaml`, read [`docs/nikki.md`](docs/nikki.md).
 - Before editing `youtube-immersive-enhancer.user.js`, read [`docs/youtube-immersive-enhancer.md`](docs/youtube-immersive-enhancer.md).
 - For all other files, follow the file's own header comments and conventions.
 

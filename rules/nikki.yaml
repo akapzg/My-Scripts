@@ -1,0 +1,572 @@
+# ==============================================================
+# OpenWrt Nikki (Mihomo) 统一三轨配置模板
+# 适用范围: 成都主/旁路由 & 珀斯主/旁路由（共用同一份配置）
+# 架构: TPROXY + Nikki 防火墙 DNS 劫持 + direct-nameserver: [system]
+# 重要: 公共仓库不包含节点、订阅或私有内网域名，请通过 Nikki 本地混入(Mixin)注入
+# ==============================================================
+
+mixed-port: 7890
+tproxy-port: 7894
+allow-lan: true
+bind-address: "*"
+mode: rule
+log-level: warning
+ipv6: true
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: off
+global-client-fingerprint: chrome
+external-controller: 0.0.0.0:9090
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: false
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+      override-destination: true
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+  skip-domain:
+    - "Mijia Cloud"
+    - "+.push.apple.com"
+
+# --------------------------------------------------------------
+# DNS 配置
+# 链路: 局域网设备:53 -> Nikki 防火墙劫持到 Mihomo:1053
+#       直连域名 -> system (本机 dnsmasq:53，保留域名劫持并吃运营商本地 DNS)
+# 警告: 切勿同时把 OpenWrt dnsmasq 上游指向 Mihomo:1053，否则会形成 DNS 死循环
+# --------------------------------------------------------------
+dns:
+  enable: true
+  cache-algorithm: arc
+  ipv6: true
+  listen: 0.0.0.0:1053
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-range6: fc00::/18
+  fake-ip-filter-mode: blacklist
+  fake-ip-filter:
+    - "+.lan"
+    - "+.local"
+    - "+.home.arpa"
+    - "+.arpa"
+    - "time.*.com"
+    - "ntp.*.com"
+    - "+.pool.ntp.org"
+    - "stun.*.*"
+    - "stun.*.*.*"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - "captive.apple.com"
+    - "+.apple.com"
+    - "+.icloud.com"
+    - "+.push.apple.com"
+  use-hosts: true
+  use-system-hosts: true
+  respect-rules: false
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+    - 1.1.1.1
+  proxy-server-nameserver:
+    - system
+    - https://223.5.5.5/dns-query
+    - https://1.1.1.1/dns-query
+  direct-nameserver:
+    - system
+  direct-nameserver-follow-policy: false
+  nameserver-policy:
+    "rule-set:private-domain":
+      - system
+    "rule-set:apple-domain":
+      - system
+    "rule-set:china-domain":
+      - system
+  nameserver:
+    - https://223.5.5.5/dns-query
+    - https://1.12.12.12/dns-query
+    - https://1.1.1.1/dns-query
+
+# --------------------------------------------------------------
+# 节点与订阅占位（请在 OpenWrt Nikki 本地混入中填入，切勿提交到公开仓库）
+# --------------------------------------------------------------
+proxies: []
+
+# proxy-providers:
+#   airport:
+#     type: http
+#     url: "https://example.com/your-subscription"
+#     interval: 86400
+#     health-check:
+#       enable: true
+#       url: https://www.gstatic.com/generate_204
+#       interval: 600
+
+# --------------------------------------------------------------
+# 策略组（三轨：11 个顶层业务 select 组 + 9 个底层节点池）
+# 说明: 珀斯路由器可在面板一次切换并由 store-selected 持久化，无需改配置
+# 注意: Mihomo 使用 Go RE2 正则，不支持前瞻/后顾，请统一使用 exclude-filter
+# --------------------------------------------------------------
+proxy-groups:
+  # --- 顶层业务分组（11 个 select） ---
+  - name: 默认代理
+    type: select
+    proxies:
+      - 自动优选
+      - DIRECT
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+      - 自建节点
+
+  - name: 政务服务
+    type: select
+    proxies:
+      - DIRECT
+      - 大陆节点
+      - 默认代理
+
+  - name: AI
+    type: select
+    proxies:
+      - 自建节点
+      - DIRECT
+      - 默认代理
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+
+  - name: 纯净IP
+    type: select
+    proxies:
+      - 自建节点
+      - DIRECT
+      - 默认代理
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+
+  - name: 流媒体
+    type: select
+    proxies:
+      - 默认代理
+      - 新加坡节点
+      - 台湾节点
+      - 日本节点
+      - 美国节点
+      - 香港节点
+      - 澳洲节点
+      - 自建节点
+
+  - name: YouTube
+    type: select
+    proxies:
+      - 默认代理
+      - 自建节点
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+
+  - name: TikTok
+    type: select
+    proxies:
+      - 新加坡节点
+      - DIRECT
+      - 台湾节点
+      - 日本节点
+      - 美国节点
+      - 澳洲节点
+      - 自建节点
+      - 默认代理
+
+  - name: 苹果服务
+    type: select
+    proxies:
+      - DIRECT
+      - 默认代理
+      - 自建节点
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+
+  - name: 微软服务
+    type: select
+    proxies:
+      - 默认代理
+      - DIRECT
+      - 自建节点
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+
+  - name: 哔哩哔哩
+    type: select
+    proxies:
+      - DIRECT
+      - 大陆节点
+      - 默认代理
+      - 香港节点
+      - 台湾节点
+
+  - name: 游戏平台
+    type: select
+    proxies:
+      - 默认代理
+      - DIRECT
+      - 自建节点
+      - 香港节点
+      - 台湾节点
+      - 日本节点
+      - 新加坡节点
+      - 澳洲节点
+      - 美国节点
+
+  # --- 底层节点池（9 个，使用 Go RE2 filter + exclude-filter） ---
+  - name: 自动优选
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "(?i:au-(per|mel|syd)-vless)|🇭🇰|HK|Hong|hong|香港|深港|沪港|京港|🇸🇬|SG|Sing|sing|新加坡|狮城|沪新|京新|深新|杭新|广新"
+
+  - name: 大陆节点
+    type: select
+    proxies:
+      - DIRECT
+    include-all: true
+    filter: "(?i)回国|大陆|中国|北京|上海|广州|成都|\\bCN\\b"
+    exclude-filter: "(?i)CN2"
+
+  - name: 自建节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "(?i)au-(per|mel|syd)-vless"
+
+  - name: 香港节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "🇭🇰|HK|Hong|hong|香港|深港|沪港|京港"
+
+  - name: 台湾节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "🇹🇼|TW|TWN|Taiwan|Taipei|taiwan|台湾|台灣|台北|台中|新北|彰化"
+
+  - name: 日本节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "🇯🇵|JP|Japan|japan|Tokyo|tokyo|日本|东京|大阪|京日|苏日|沪日|上日|川日|深日|广日"
+
+  - name: 新加坡节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "🇸🇬|SG|Sing|sing|新加坡|狮城|沪新|京新|深新|杭新|广新"
+
+  - name: 澳洲节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "(?i)🇦🇺|\\bAU\\b|Australia|澳洲|澳大利亚|悉尼|墨尔本"
+    exclude-filter: "(?i)au-(per|mel|syd)-vless"
+
+  - name: 美国节点
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 600
+    tolerance: 50
+    timeout: 5
+    include-all: true
+    filter: "🇺🇸|US|USA|America|america|United States|美国|凤凰城|洛杉矶|西雅图|芝加哥|纽约|沪美"
+
+# --------------------------------------------------------------
+# 规则集（20 个 MetaCubeX .mrs 二进制规则集 + 1 个共享 ChinaGov.list）
+# --------------------------------------------------------------
+rule-providers:
+  private-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.mrs
+    path: ./rule_provider/private-domain.mrs
+    interval: 86400
+
+  private-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs
+    path: ./rule_provider/private-ip.mrs
+    interval: 86400
+
+  china-gov:
+    type: http
+    behavior: classical
+    format: text
+    url: https://raw.githubusercontent.com/akapzg/My-Scripts/main/ChinaGov.list
+    path: ./rule_provider/china-gov.list
+    interval: 86400
+
+  ai-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ai-!cn.mrs
+    path: ./rule_provider/ai-domain.mrs
+    interval: 86400
+
+  paypal-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/paypal.mrs
+    path: ./rule_provider/paypal-domain.mrs
+    interval: 86400
+
+  reddit-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/reddit.mrs
+    path: ./rule_provider/reddit-domain.mrs
+    interval: 86400
+
+  netflix-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/netflix.mrs
+    path: ./rule_provider/netflix-domain.mrs
+    interval: 86400
+
+  netflix-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/netflix.mrs
+    path: ./rule_provider/netflix-ip.mrs
+    interval: 86400
+
+  disney-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/disney.mrs
+    path: ./rule_provider/disney-domain.mrs
+    interval: 86400
+
+  hbo-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/hbo.mrs
+    path: ./rule_provider/hbo-domain.mrs
+    interval: 86400
+
+  spotify-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/spotify.mrs
+    path: ./rule_provider/spotify-domain.mrs
+    interval: 86400
+
+  youtube-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/youtube.mrs
+    path: ./rule_provider/youtube-domain.mrs
+    interval: 86400
+
+  tiktok-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/tiktok.mrs
+    path: ./rule_provider/tiktok-domain.mrs
+    interval: 86400
+
+  steam-cn-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/steam@cn.mrs
+    path: ./rule_provider/steam-cn-domain.mrs
+    interval: 86400
+
+  games-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-games.mrs
+    path: ./rule_provider/games-domain.mrs
+    interval: 86400
+
+  github-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/github.mrs
+    path: ./rule_provider/github-domain.mrs
+    interval: 86400
+
+  microsoft-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/microsoft.mrs
+    path: ./rule_provider/microsoft-domain.mrs
+    interval: 86400
+
+  apple-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/apple.mrs
+    path: ./rule_provider/apple-domain.mrs
+    interval: 86400
+
+  bilibili-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/bilibili.mrs
+    path: ./rule_provider/bilibili-domain.mrs
+    interval: 86400
+
+  china-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs
+    path: ./rule_provider/china-domain.mrs
+    interval: 86400
+
+  china-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs
+    path: ./rule_provider/china-ip.mrs
+    interval: 86400
+
+# --------------------------------------------------------------
+# 分流规则（五段漏斗，自上而下首次命中生效）
+# --------------------------------------------------------------
+rules:
+  # 1. 局域网与政务专网最优先
+  - RULE-SET,private-domain,DIRECT
+  - RULE-SET,private-ip,DIRECT,no-resolve
+  - RULE-SET,china-gov,政务服务
+
+  # 2. 自建纯净轨（对 IP 纯净度敏感、对延迟不敏感）
+  - RULE-SET,ai-domain,AI
+  - RULE-SET,paypal-domain,纯净IP
+  # 亚马逊商城（不用 Amazon 规则集，避免把全网 CloudFront / AWS 流量吸到自建）
+  - DOMAIN-SUFFIX,amazon.com,纯净IP
+  - DOMAIN-SUFFIX,amazon.com.au,纯净IP
+  - DOMAIN-SUFFIX,amazon.co.jp,纯净IP
+  - DOMAIN-SUFFIX,amazon.co.uk,纯净IP
+  - DOMAIN-SUFFIX,media-amazon.com,纯净IP
+  - DOMAIN-SUFFIX,ssl-images-amazon.com,纯净IP
+  - DOMAIN-SUFFIX,images-amazon.com,纯净IP
+  - DOMAIN-SUFFIX,amzn.to,纯净IP
+  - RULE-SET,reddit-domain,纯净IP
+  # 澳洲银行、本地购物与政务（需澳洲纯净 IP）
+  - DOMAIN-SUFFIX,wise.com,纯净IP
+  - DOMAIN-SUFFIX,transferwise.com,纯净IP
+  - DOMAIN-SUFFIX,ing.com.au,纯净IP
+  - DOMAIN-SUFFIX,ingdirect.com.au,纯净IP
+  - DOMAIN-SUFFIX,anz.com,纯净IP
+  - DOMAIN-SUFFIX,anz.com.au,纯净IP
+  - DOMAIN-SUFFIX,anzplus.com,纯净IP
+  - DOMAIN-SUFFIX,commbank.com.au,纯净IP
+  - DOMAIN-SUFFIX,nab.com.au,纯净IP
+  - DOMAIN-SUFFIX,westpac.com.au,纯净IP
+  - DOMAIN-SUFFIX,coles.com.au,纯净IP
+  - DOMAIN-SUFFIX,colesgroup.com.au,纯净IP
+  - DOMAIN-SUFFIX,colesonline.com.au,纯净IP
+  - DOMAIN-SUFFIX,flybuys.com.au,纯净IP
+  - DOMAIN-SUFFIX,woolworths.com.au,纯净IP
+  - DOMAIN-SUFFIX,everyday.com.au,纯净IP
+  - DOMAIN-SUFFIX,everydayrewards.com.au,纯净IP
+  - DOMAIN-SUFFIX,auspost.com.au,纯净IP
+  - DOMAIN-SUFFIX,gov.au,纯净IP
+
+  # 3. 机场高速轨与国内外混合服务（SteamCN 必须在 games 之上）
+  - RULE-SET,netflix-domain,流媒体
+  - RULE-SET,netflix-ip,流媒体,no-resolve
+  - RULE-SET,disney-domain,流媒体
+  - DOMAIN-SUFFIX,litix.io,流媒体
+  - DOMAIN-SUFFIX,discomax.com,流媒体
+  - DOMAIN-SUFFIX,brightline.tv,流媒体
+  - RULE-SET,hbo-domain,流媒体
+  - RULE-SET,spotify-domain,流媒体
+  - AND,((NETWORK,UDP),(DST-PORT,443),(RULE-SET,youtube-domain)),REJECT
+  - RULE-SET,youtube-domain,YouTube
+  - RULE-SET,tiktok-domain,TikTok
+  - RULE-SET,steam-cn-domain,DIRECT
+  - RULE-SET,games-domain,游戏平台
+  - RULE-SET,github-domain,默认代理
+  - RULE-SET,microsoft-domain,微软服务
+  - RULE-SET,apple-domain,苹果服务
+  - RULE-SET,bilibili-domain,哔哩哔哩
+
+  # 4. 国内直连兜底
+  - RULE-SET,china-domain,DIRECT
+  - RULE-SET,china-ip,DIRECT
+
+  # 5. 海外总兜底（接管 Telegram、WhatsApp、Google、Twitter、Facebook 等常规海外流量）
+  - MATCH,默认代理
