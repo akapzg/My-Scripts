@@ -19,21 +19,23 @@
 - **Public repo separation**:
   - `[Proxy]` stays empty/comment-only; subscription links and self-hosted nodes live exclusively in the user's Shadowrocket client.
 - **Three-track `[Proxy Group]` design (two layers)**:
-  - **Top layer (9 `select` business groups)**:
-    - **自建纯净轨 (default `自建节点`, placed first with `select=0`)**: `AI`, `纯净IP` (high IP-purity, latency-tolerant services: `PayPal`, `Amazon`, `Reddit`, plus AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`, and future bank/PT domains).
-    - **机场高速轨 (default `PROXY`)**: `YouTube`, `TikTok`, `微软服务`, `游戏平台`.
+  - **Top layer (11 `select` business groups)**:
+    - **默认海外轨**: `默认代理` (defaults to `自动优选`, placed first with `select=0`).
+    - **自建纯净轨 (default `自建节点`, placed first with `select=0`)**: `AI`, `纯净IP` (high IP-purity, latency-tolerant services: `PayPal`, `Amazon` retail domains, `Reddit`, plus AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`, and future bank/PT domains).
+    - **机场高速轨**: `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`), `YouTube`, `微软服务`, `游戏平台` (all default to `默认代理` via `select=0`), `TikTok` (defaults to `新加坡节点` via `select=0` to avoid HK).
     - **国内直连轨 (default `DIRECT`)**: `政务服务` (fallback option `大陆节点`), `苹果服务`, `哔哩哔哩`.
-  - **Bottom layer (8 node pools)**:
+  - **Bottom layer (9 node pools)**:
+    - `自动优选` (`url-test`): flat combined regex matching HK + SG + self-hosted AU (`au-(per|mel|syd)-vless`) directly (avoids nested `url-test` quirks).
     - `自建节点` (`url-test`): matches self-hosted nodes `(?i)au-(per|mel|syd)-vless`.
     - `大陆节点` (`select`): matches mainland return nodes while excluding `CN2`.
     - 6 airport region groups (`url-test`): `香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`.
-  - Note: all `select` business groups except `哔哩哔哩` and `政务服务` include `自建节点` as an option. `AI` and `纯净IP` default to `自建节点` (placed first with `select=0`).
+  - Note: all `select` business groups except `哔哩哔哩` and `政务服务` include `自建节点` as an option.
 - **Blacklist fallback `[Rule]` funnel (top-to-bottom, first match wins)**:
   1. **LAN & government priority**: `Lan.list -> DIRECT`, `ChinaGov.list -> 政务服务`.
   2. **自建纯净轨**: `AI.txt -> AI`, `PayPal.list` / `Reddit.list` + Amazon retail `DOMAIN-SUFFIX` rules + AU banking/shopping/gov `DOMAIN-SUFFIX` rules (`Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`) `-> 纯净IP`.
-  3. **机场高速轨 & mixed services**: `YouTube -> YouTube`, `TikTok -> TikTok`, `SteamCN -> DIRECT` (above `Game.list`), `Game -> 游戏平台`, `GitHub -> PROXY`, `Microsoft -> 微软服务`, `Apple.list` + `Apple_Domain.list` (`DOMAIN-SET`) `-> 苹果服务`, `BiliBili -> 哔哩哔哩`.
+  3. **机场高速轨 & mixed services**: `Netflix` / `Disney` / `Max` (`litix.io`, `discomax.com`, `brightline.tv`, `HBO.list`) / `Spotify -> 流媒体`, `YouTube -> YouTube`, `TikTok -> TikTok`, `SteamCN -> DIRECT` (above `Game.list`), `Game -> 游戏平台`, `GitHub -> 默认代理`, `Microsoft -> 微软服务`, `Apple.list` + `Apple_Domain.list` (`DOMAIN-SET`) `-> 苹果服务`, `BiliBili -> 哔哩哔哩`.
   4. **Domestic direct fallback**: `China.list` + `China_Domain.list` (`DOMAIN-SET`) `-> DIRECT`, `GEOIP,CN,DIRECT`.
-  5. **Final catch-all**: `FINAL,PROXY` (absorbs Google, Telegram, Twitter, Facebook, and occasional streaming).
+  5. **Final catch-all**: `FINAL,默认代理` (absorbs Telegram, WhatsApp, Google, Twitter, Facebook, etc. with auto-failover via `自动优选`).
 - **Special handling**:
   - `[Host]` pins `*.apple.com` and `*.icloud.com` to `server:system` for optimal domestic Apple CDN selection.
   - `[URL Rewrite]` + `[MITM]` are scoped strictly to `*.google.cn` (302 redirect from `g.cn` / `google.cn` to `www.google.com`).
@@ -42,8 +44,9 @@
 
 1. **Defaulting a `select` group to a sub-group**:
    - In Shadowrocket, `policy-select-name` does **not** reliably match sub-group names and silently falls back to index `0` on config update.
-   - To default a `select` group to a sub-group (such as `AI -> 自建节点` and `纯净IP -> 自建节点`), place that sub-group **first** in the candidate list and use `select=0` instead of `policy-select-name`.
-2. **Self-hosted vs. airport node isolation**:
+   - To default a `select` group to a sub-group (`默认代理 -> 自动优选`, `AI/纯净IP -> 自建节点`, `流媒体/YouTube/微软服务/游戏平台 -> 默认代理`, `TikTok -> 新加坡节点`), place that sub-group **first** in the candidate list and use `select=0` instead of `policy-select-name`.
+2. **Self-hosted vs. airport node isolation & flat `自动优选`**:
+   - `自动优选` uses a flat combined `policy-regex-filter` (HK + SG + self-hosted AU) rather than nested `url-test` groups for Shadowrocket compatibility.
    - `自建节点` uses `url-test` with `policy-regex-filter=(?i)au-(per|mel|syd)-vless`.
    - Airport `澳洲节点` **must** keep the negative lookahead `^(?!.*au-(per|mel|syd)-vless)` so self-hosted nodes are never mixed into the airport AU pool.
    - `大陆节点` **must** keep `(?<![a-z])cn(?!2)` so overseas `CN2` / `CN2 GIA` lines are excluded.
@@ -51,7 +54,8 @@
 3. **Latency test stability**:
    - Keep `interval=600,tolerance=50,timeout=5` on all `url-test` groups (never `tolerance=0`). A 50ms threshold prevents constant IP flapping and account risk-control triggers while staying responsive to outages.
 4. **DNS hygiene**:
-   - Keep `dns-server` DoH-only (`https://223.5.5.5/dns-query,https://1.12.12.12/dns-query`).
+   - Keep `dns-server` DoH-only (`https://223.5.5.5/dns-query,https://1.12.12.12/dns-query`) for GeoIP/non-direct resolution.
+   - Keep `dns-direct-system = true` so `DIRECT` domain rules use the current network/router DHCP DNS (preserving LAN router overrides and optimal local CDN selection).
    - Keep plain UDP resolvers in `fallback-dns-server` (`223.5.5.5,119.29.29.29,system`).
    - Never mix plain UDP IPs into `dns-server` — UDP almost always wins the race and defeats DoH.
 5. **Rule order, split `DOMAIN-SET`s & iOS 50MB NetworkExtension memory limit**:
@@ -59,7 +63,7 @@
    - Keep `SteamCN.list,DIRECT` strictly **above** `Game.list,游戏平台` so domestic Steam downloads do not consume proxy traffic.
    - Split `blackmatrix7` Shadowrocket rule-sets (`Apple`, `China`) only keep non-domain rules in `.list`; **always** pair `RULE-SET` (`.list`) with `DOMAIN-SET` (`_Domain.list`) for those two so domain matching is complete while staying low-memory.
    - Do **not** use `blackmatrix7/Amazon/Amazon.list` under `纯净IP` — it bundles `cloudfront.net`, `amazonaws.com`, and 15 AWS `IP-CIDR` ranges that siphon unrelated CDN traffic onto self-hosted VPSes; use the explicit Amazon retail `DOMAIN-SUFFIX` rules instead.
-   - Do **not** re-add rule-sets already covered by `Game.list` (`Sony`, `Nintendo`, `Epic`, `Steam`) or `China.list` (`NetEaseMusic`, `Baidu`, `DouBan`, `WeChat`, `Sina`, `Zhihu`, `XiaoHongShu`, `DouYin` when routed to `DIRECT`), and avoid re-adding unused streaming or default-`PROXY` groups (`Netflix`, `Disney+`, `Max`, `Spotify`, `Google`, `Facebook`, `Twitter`, `Telegram`, `Global`) that are intentionally absorbed by `FINAL,PROXY`.
+   - Do **not** re-add rule-sets already covered by `Game.list` (`Sony`, `Nintendo`, `Epic`, `Steam`) or `China.list` (`NetEaseMusic`, `Baidu`, `DouBan`, `WeChat`, `Sina`, `Zhihu`, `XiaoHongShu`, `DouYin` when routed to `DIRECT`), and avoid re-adding default-proxy groups (`Google`, `Facebook`, `Twitter`, `Telegram`, `Global`) that are intentionally absorbed by `FINAL,默认代理`.
 6. **Apple Continuity / Universal Clipboard & iCloud protection**:
    - Keep `skip-proxy` (`*.local`, RFC1918 ranges) and `tun-excluded-routes` (RFC1918, `169.254.0.0/16`, `224.0.0.0/4`, `ff02::fb/128`).
    - Keep `苹果服务` defaulting to `DIRECT` and `[Host]` `*.apple.com` / `*.icloud.com = server:system`.
