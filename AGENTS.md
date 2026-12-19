@@ -1,0 +1,41 @@
+# AGENTS.md
+
+Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitHub repo).
+
+## Repository Map
+
+| Path | Purpose | Status |
+| --- | --- | --- |
+| `Bing-Rewards-Script.user.js` | Tampermonkey script for Microsoft Rewards (`v2.0.21`) | Path frozen (raw `@updateURL`) |
+| `youtube-immersive-enhancer.user.js` | Tampermonkey script for YouTube playback & ad/UI cleanup | Path frozen (raw `@updateURL`) |
+| `ChinaGov.list` | Proxy rule list | Path frozen (subscription URL) |
+| `shadowrocket_rules.conf` | Shadowrocket configuration / rules | Path frozen (subscription URL) |
+| `openwrt-docker-firewall-guide/` | OpenWrt Docker firewall deployment guide | Multi-file guide |
+| `skills/` | Agent skills (`bark-push`, `i-have-adhd`) | Skill packages |
+| `docs/` | Per-project maintenance & handoff docs | Active docs |
+
+## Hard Guardrails
+
+1. **Freeze published paths**: NEVER move or rename existing root-level `.user.js`, `.list`, or `.conf` files. External Tampermonkey `@updateURL` headers and proxy subscriptions hardcode their raw GitHub URLs.
+2. **Scoped commits only**: Always inspect `git status --short` and `git add` only the files modified for the current task. Never delete or reformat unrelated files.
+3. **Public repository hygiene**: NEVER commit internal IPs, hostnames, passwords, cookies, tokens, Bark device URLs, or personal account notes.
+
+## Placement Policy for New Scripts & Assets
+
+- **New single-file scripts** (`.user.js`, `.sh`, `.py`): place under `scripts/<name>.<ext>`.
+- **New multi-file mini-projects or guides**: create a dedicated folder `<project-name>/` (matching `openwrt-docker-firewall-guide/`).
+- **New proxy rule files** (`.list`, `.conf`): place under `rules/<name>.<ext>`.
+- **New Agent skills**: place under `skills/<skill-name>/SKILL.md`.
+- **New maintenance docs**: place under `docs/<project-name>.md` only for actively maintained or complex projects; one-off scripts should document usage in header comments.
+- **Freeze on publish**: Once a new `.user.js` or rule file is published with a raw subscription/`@updateURL`, freeze its path and add 1 row to the Repository Map above.
+
+## On-Demand Project Docs
+
+- Before editing `Bing-Rewards-Script.user.js`, read [`docs/bing-rewards.md`](docs/bing-rewards.md).
+- For all other files, follow the file's own header comments and conventions.
+
+## Private Ops Storage (Google Drive — Restricted)
+
+- **Folder**: `My-Scripts` — https://drive.google.com/drive/folders/1--GOwNxbpY8SAUxPcrG0T57zDMghkjtg (owner-only restricted access).
+- **Contents**: `Bing-Rewards-Private-Ops.md` (Docker Chromium setup, host `crontab` trigger script, private host/account notes).
+- **Rule**: Access or update this folder only when working on private deployment/scheduling; NEVER copy private values back into this public repository.
