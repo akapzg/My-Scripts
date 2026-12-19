@@ -30,7 +30,7 @@
   - Note: all `select` business groups except `哔哩哔哩` and `政务服务` include `自建节点` as an option. `AI` and `纯净IP` default to `自建节点` (placed first with `select=0`).
 - **Blacklist fallback `[Rule]` funnel (top-to-bottom, first match wins)**:
   1. **LAN & government priority**: `Lan.list -> DIRECT`, `ChinaGov.list -> 政务服务`.
-  2. **自建纯净轨**: `AI.txt -> AI`, `PayPal.list` / `Amazon.list` / `Reddit.list` + AU banking/shopping/gov `DOMAIN-SUFFIX` rules (`Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`) `-> 纯净IP`.
+  2. **自建纯净轨**: `AI.txt -> AI`, `PayPal.list` / `Reddit.list` + Amazon retail `DOMAIN-SUFFIX` rules + AU banking/shopping/gov `DOMAIN-SUFFIX` rules (`Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`) `-> 纯净IP`.
   3. **机场高速轨 & mixed services**: `YouTube -> YouTube`, `TikTok -> TikTok`, `SteamCN -> DIRECT` (above `Game.list`), `Game -> 游戏平台`, `GitHub -> PROXY`, `Microsoft -> 微软服务`, `Apple.list` + `Apple_Domain.list` (`DOMAIN-SET`) `-> 苹果服务`, `BiliBili -> 哔哩哔哩`.
   4. **Domestic direct fallback**: `China.list` + `China_Domain.list` (`DOMAIN-SET`) `-> DIRECT`, `GEOIP,CN,DIRECT`.
   5. **Final catch-all**: `FINAL,PROXY` (absorbs Google, Telegram, Twitter, Facebook, and occasional streaming).
@@ -58,6 +58,7 @@
    - Keep `Lan.list,DIRECT` at the very top of active `[Rule]` entries.
    - Keep `SteamCN.list,DIRECT` strictly **above** `Game.list,游戏平台` so domestic Steam downloads do not consume proxy traffic.
    - Split `blackmatrix7` Shadowrocket rule-sets (`Apple`, `China`) only keep non-domain rules in `.list`; **always** pair `RULE-SET` (`.list`) with `DOMAIN-SET` (`_Domain.list`) for those two so domain matching is complete while staying low-memory.
+   - Do **not** use `blackmatrix7/Amazon/Amazon.list` under `纯净IP` — it bundles `cloudfront.net`, `amazonaws.com`, and 15 AWS `IP-CIDR` ranges that siphon unrelated CDN traffic onto self-hosted VPSes; use the explicit Amazon retail `DOMAIN-SUFFIX` rules instead.
    - Do **not** re-add rule-sets already covered by `Game.list` (`Sony`, `Nintendo`, `Epic`, `Steam`) or `China.list` (`NetEaseMusic`, `Baidu`, `DouBan`, `WeChat`, `Sina`, `Zhihu`, `XiaoHongShu`, `DouYin` when routed to `DIRECT`), and avoid re-adding unused streaming or default-`PROXY` groups (`Netflix`, `Disney+`, `Max`, `Spotify`, `Google`, `Facebook`, `Twitter`, `Telegram`, `Global`) that are intentionally absorbed by `FINAL,PROXY`.
 6. **Apple Continuity / Universal Clipboard & iCloud protection**:
    - Keep `skip-proxy` (`*.local`, RFC1918 ranges) and `tun-excluded-routes` (RFC1918, `169.254.0.0/16`, `224.0.0.0/4`, `ff02::fb/128`).
