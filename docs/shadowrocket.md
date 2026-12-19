@@ -20,9 +20,9 @@
   - `[Proxy]` stays empty/comment-only; subscription links and self-hosted nodes live exclusively in the user's Shadowrocket client.
 - **Three-track `[Proxy Group]` design (two layers)**:
   - **Top layer (11 `select` business groups)**:
-    - **默认海外轨**: `默认代理` (defaults to `自动优选`, placed first with `select=0`).
+    - **默认海外轨**: `默认代理` (defaults to `自动优选`, placed first with `select=0`; includes `DIRECT` for one-tap overseas/travel mode so local traffic goes direct while `AI` and `纯净IP` stay on AU `自建节点`).
     - **自建纯净轨 (default `自建节点`, placed first with `select=0`)**: `AI`, `纯净IP` (high IP-purity, latency-tolerant services: `PayPal`, `Amazon` retail domains, `Reddit`, plus AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`, and future bank/PT domains).
-    - **机场高速轨**: `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`), `YouTube`, `微软服务`, `游戏平台` (all default to `默认代理` via `select=0`), `TikTok` (defaults to `新加坡节点` via `select=0` to avoid HK).
+    - **机场高速轨**: `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`), `YouTube`, `微软服务`, `游戏平台` (all default to `默认代理` via `select=0`), `TikTok` (defaults to `新加坡节点` via `select=0` to avoid HK; includes `DIRECT` for travel mode).
     - **国内直连轨 (default `DIRECT`)**: `政务服务` (fallback option `大陆节点`), `苹果服务`, `哔哩哔哩`.
   - **Bottom layer (9 node pools)**:
     - `自动优选` (`url-test`): flat combined regex matching HK + SG + self-hosted AU (`au-(per|mel|syd)-vless`) directly (avoids nested `url-test` quirks).
