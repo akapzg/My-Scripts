@@ -12,7 +12,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 | `shadowrocket_rules.conf` | Shadowrocket configuration & routing rules (references `ChinaGov.list`) | Path frozen (subscription URL) |
 | `rules/nikki.yaml` | Unified OpenWrt Nikki (Mihomo) configuration (references `ChinaGov.list`) | Path frozen (subscription URL) |
 | `openwrt-docker-firewall-guide/` | OpenWrt Docker firewall deployment guide | Multi-file guide |
-| `skills/` | Agent skills (`bark-push`, `i-have-adhd`) | Skill packages |
+| `skills/` | Agent skills (`bark-push`, `i-have-adhd`, `outlook-graph`) | Skill packages |
 | `docs/` | Per-project maintenance & handoff docs | Active docs |
 
 ## Hard Guardrails
