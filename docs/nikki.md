@@ -33,9 +33,9 @@ proxy-providers:
       url: https://www.gstatic.com/generate_204
       interval: 600
 
-# 2. Optional self-hosted nodes (named to match (?i)au-(per|mel|syd)-vless)
+# 2. Optional self-hosted nodes (named to match (?i)^self-)
 proxies:
-  - name: "au-per-vless"
+  - name: "self-au-01"
     type: vless
     server: YOUR_SERVER
     port: 443
@@ -71,10 +71,10 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 
 | Group | Mainland China Router (default out of the box) | Overseas Router (flip once in dashboard) |
 | --- | --- | --- |
-| `默认代理` | `自动优选` (HK + SG + AU self-hosted) | `DIRECT` |
+| `默认代理` | `自动优选` (HK + SG + `self-*`) | `DIRECT` |
 | `TikTok` | `新加坡节点` | `DIRECT` |
-| `AI` | `自建节点` (clean AU IP) | `DIRECT` (switch to US/JP/HK if needed) |
-| `纯净IP` | `自建节点` (PayPal, Amazon retail, Reddit, AU banks/groceries/`gov.au`) | `DIRECT` (already AU residential IP) |
+| `AI` | `自建节点` (clean self-hosted IP) | `DIRECT` (switch to US/JP/HK if needed) |
+| `纯净IP` | `自建节点` (PayPal, Amazon retail, Reddit, AU banks/groceries/`gov.au`) | `DIRECT` (local residential IP) |
 | `流媒体` | `默认代理` (switch region as needed) | `默认代理` or pick region |
 | `政务服务` | `DIRECT` | `大陆节点` (when accessing CN gov sites) |
 | `哔哩哔哩` | `DIRECT` | `DIRECT` or `大陆节点` (for CN-locked videos) |
@@ -83,10 +83,10 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 ## 5. Invariants & Pitfalls
 
 1. **Go RE2 regex compatibility**: Mihomo uses Go's RE2 engine, which does **not** support lookaheads (`(?!...)`) or lookbehinds (`(?<!...)`). Always use `filter` + `exclude-filter` instead:
-   - `澳洲节点` excludes `(?i)au-(per|mel|syd)-vless` via `exclude-filter`.
+   - All 6 airport region pools (`香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`) exclude `(?i)^self-` via `exclude-filter`.
    - `大陆节点` excludes `(?i)CN2` via `exclude-filter`.
    - In YAML double-quoted strings, write `\\b` so YAML parses literal `\b` for RE2.
-2. **Flat `自动优选`**: Combine HK + SG + self-hosted AU in one `filter` string instead of nesting `url-test` groups.
+2. **Flat `自动优选`**: Combine HK + SG + `(?i:^self-)` in one `filter` string instead of nesting `url-test` groups.
 3. **DNS loop prevention**: `direct-nameserver: [system]` relies on Nikki's `nftables` bypass for `dnsmasq`. Never point `dnsmasq` upstream to Mihomo `:1053` simultaneously.
 4. **Keep `Amazon` rule-set out of `纯净IP`**: Use the 8 explicit Amazon retail `DOMAIN-SUFFIX` rules (never `geosite:amazon` / `Amazon.list`), so unrelated AWS/CloudFront CDN traffic is not siphoned onto self-hosted VPSes.
 5. **Rule ordering**: Keep `private-domain` / `private-ip` at the top, `steam-cn-domain` strictly above `games-domain`, and `MATCH,默认代理` last.

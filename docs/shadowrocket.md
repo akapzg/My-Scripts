@@ -25,10 +25,10 @@
     - **机场高速轨**: `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`), `YouTube`, `微软服务`, `游戏平台` (all default to `默认代理` via `select=0`), `TikTok` (defaults to `新加坡节点` via `select=0` to avoid HK; includes `DIRECT` for travel mode).
     - **国内直连轨 (default `DIRECT`)**: `政务服务` (fallback option `大陆节点`), `苹果服务`, `哔哩哔哩`.
   - **Bottom layer (9 node pools)**:
-    - `自动优选` (`url-test`): flat combined regex matching HK + SG + self-hosted AU (`au-(per|mel|syd)-vless`) directly (avoids nested `url-test` quirks).
-    - `自建节点` (`url-test`): matches self-hosted nodes `(?i)au-(per|mel|syd)-vless`.
+    - `自动优选` (`url-test`): flat combined regex matching HK + SG + all self-hosted nodes (`(?i:^self-)`) directly (avoids nested `url-test` quirks).
+    - `自建节点` (`url-test`): matches all self-hosted nodes `(?i)^self-`.
     - `大陆节点` (`select`): matches mainland return nodes while excluding `CN2`.
-    - 6 airport region groups (`url-test`): `香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`.
+    - 6 airport region groups (`url-test`): `香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点` (all exclude `^self-`).
   - Note: all `select` business groups except `哔哩哔哩` and `政务服务` include `自建节点` as an option.
 - **Blacklist fallback `[Rule]` funnel (top-to-bottom, first match wins)**:
   1. **LAN & government priority**: `Lan.list -> DIRECT`, `ChinaGov.list -> 政务服务`.
@@ -46,9 +46,9 @@
    - In Shadowrocket, `policy-select-name` does **not** reliably match sub-group names and silently falls back to index `0` on config update.
    - To default a `select` group to a sub-group (`默认代理 -> 自动优选`, `AI/纯净IP -> 自建节点`, `流媒体/YouTube/微软服务/游戏平台 -> 默认代理`, `TikTok -> 新加坡节点`), place that sub-group **first** in the candidate list and use `select=0` instead of `policy-select-name`.
 2. **Self-hosted vs. airport node isolation & flat `自动优选`**:
-   - `自动优选` uses a flat combined `policy-regex-filter` (HK + SG + self-hosted AU) rather than nested `url-test` groups for Shadowrocket compatibility.
-   - `自建节点` uses `url-test` with `policy-regex-filter=(?i)au-(per|mel|syd)-vless`.
-   - Airport `澳洲节点` **must** keep the negative lookahead `^(?!.*au-(per|mel|syd)-vless)` so self-hosted nodes are never mixed into the airport AU pool.
+   - `自动优选` uses a flat combined `policy-regex-filter` (HK + SG + `(?i:^self-)`) rather than nested `url-test` groups for Shadowrocket compatibility.
+   - `自建节点` uses `url-test` with `policy-regex-filter=(?i)^self-` (matches all self-hosted nodes prefixed with `self-`, case-insensitive).
+   - All 6 airport region groups (`香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`) **must** keep the negative lookahead excluding `^self-` (case-insensitive) so self-hosted nodes are never mixed into airport pools.
    - `大陆节点` **must** keep `(?<![a-z])cn(?!2)` so overseas `CN2` / `CN2 GIA` lines are excluded.
    - Never add bare single-character tokens (`|港`, `|日`, `|美`) to region regexes — they false-match unrelated node names (e.g., expiration/status lines).
 3. **Latency test stability**:
