@@ -19,13 +19,13 @@
 - **Public repo separation**:
   - `[Proxy]` stays empty/comment-only; subscription links and self-hosted nodes live exclusively in the user's Shadowrocket client.
 - **Three-track `[Proxy Group]` design (two layers)**:
-  - **Top layer (11 `select` business groups)**:
-    - **默认海外轨**: `默认代理` (defaults to `自动优选`, placed first with `select=0`; includes `DIRECT` for one-tap overseas/travel mode so local traffic goes direct while `AI` and `纯净IP` stay on AU `自建节点`).
-    - **自建纯净轨 (default `自建节点`, placed first with `select=0`)**: `AI`, `纯净IP` (high IP-purity, latency-tolerant services: `PayPal`, `Amazon` retail domains, `Reddit`, plus AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`, and future bank/PT domains).
-    - **机场高速轨**: `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`), `YouTube`, `微软服务`, `游戏平台` (all default to `默认代理` via `select=0`), `TikTok` (defaults to `新加坡节点` via `select=0` to avoid HK; includes `DIRECT` for travel mode).
-    - **国内直连轨 (default `DIRECT`)**: `政务服务` (fallback option `大陆节点`), `苹果服务`, `哔哩哔哩`.
+  - **Top layer (11 `select` business groups, ordered by usage frequency)**:
+    - **核心高频**: `默认代理` (defaults to `自动优选`, placed first with `select=0`; includes `DIRECT` for one-tap overseas/travel mode), `AI`, `纯净IP` (both default to `自建节点` via `select=0`; high IP-purity, latency-tolerant services: `PayPal`, `Amazon` retail domains, `Reddit`, plus AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`, and future bank/PT domains).
+    - **影音娱乐**: `YouTube`, `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`) (both default to `默认代理` via `select=0`), `TikTok` (defaults to `新加坡节点` via `select=0` to avoid HK; includes `DIRECT` for travel mode).
+    - **回国服务 (default `DIRECT`)**: `政务服务` (fallback option `大陆节点`), `哔哩哔哩`.
+    - **低频默认**: `苹果服务` (default `DIRECT`), `微软服务`, `游戏平台` (both default to `默认代理` via `select=0`).
   - **Bottom layer (9 node pools)**:
-    - `自动优选` (`url-test`): flat combined regex matching HK + SG + all self-hosted nodes (`(?i:^self-)`) directly (avoids nested `url-test` quirks).
+    - `自动优选` (`url-test`): flat combined regex matching all self-hosted nodes (`(?i:^self-)`) + HK + SG + JP + TW directly (avoids nested `url-test` quirks).
     - `自建节点` (`url-test`): matches all self-hosted nodes `(?i)^self-`.
     - `大陆节点` (`select`): matches mainland return nodes while excluding `CN2`.
     - 6 airport region groups (`url-test`): `香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点` (all exclude `^self-`).
@@ -46,7 +46,7 @@
    - In Shadowrocket, `policy-select-name` does **not** reliably match sub-group names and silently falls back to index `0` on config update.
    - To default a `select` group to a sub-group (`默认代理 -> 自动优选`, `AI/纯净IP -> 自建节点`, `流媒体/YouTube/微软服务/游戏平台 -> 默认代理`, `TikTok -> 新加坡节点`), place that sub-group **first** in the candidate list and use `select=0` instead of `policy-select-name`.
 2. **Self-hosted vs. airport node isolation & flat `自动优选`**:
-   - `自动优选` uses a flat combined `policy-regex-filter` (HK + SG + `(?i:^self-)`) rather than nested `url-test` groups for Shadowrocket compatibility.
+   - `自动优选` uses a flat combined `policy-regex-filter` (`(?i:^self-)` + HK + SG + JP + TW) rather than nested `url-test` groups for Shadowrocket compatibility.
    - `自建节点` uses `url-test` with `policy-regex-filter=(?i)^self-` (matches all self-hosted nodes prefixed with `self-`, case-insensitive).
    - All 6 airport region groups (`香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`) **must** keep the negative lookahead excluding `^self-` (case-insensitive) so self-hosted nodes are never mixed into airport pools.
    - `大陆节点` **must** keep `(?<![a-z])cn(?!2)` so overseas `CN2` / `CN2 GIA` lines are excluded.
