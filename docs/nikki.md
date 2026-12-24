@@ -71,8 +71,8 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 
 | Group | Mainland China Router (default out of the box) | Overseas Router (flip once in dashboard) |
 | --- | --- | --- |
-| `默认代理` | `自动优选` (`self-*` + HK + SG + JP + TW) | `DIRECT` |
-| `TikTok` | `新加坡节点` | `DIRECT` |
+| `默认代理` | `自动优选` (`self-*` + SG + JP + TW; no HK) | `DIRECT` |
+| `TikTok` | `默认代理` | Follow `默认代理` (`DIRECT`) |
 | `AI` | `自建节点` (clean self-hosted IP) | `DIRECT` (switch to US/JP/HK if needed) |
 | `纯净IP` | `自建节点` (PayPal, Amazon retail, Reddit, AU banks/groceries/`gov.au`) | `DIRECT` (local residential IP) |
 | `流媒体` | `默认代理` (switch region as needed) | `默认代理` or pick region |
@@ -86,7 +86,7 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
    - All 6 airport region pools (`香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`) exclude `(?i)^self-` via `exclude-filter`.
    - `大陆节点` excludes `(?i)CN2` via `exclude-filter`.
    - In YAML double-quoted strings, write `\\b` so YAML parses literal `\b` for RE2.
-2. **Flat `自动优选`**: Combine `(?i:^self-)` + HK + SG + JP + TW in one `filter` string instead of nesting `url-test` groups.
+2. **Flat `自动优选`**: Combine `(?i:^self-)` + SG + JP + TW (HK excluded so `TikTok` can safely default to `默认代理`) in one `filter` string instead of nesting `url-test` groups.
 3. **DNS loop prevention**: `direct-nameserver: [system]` relies on Nikki's `nftables` bypass for `dnsmasq`. Never point `dnsmasq` upstream to Mihomo `:1053` simultaneously.
 4. **Keep `Amazon` rule-set out of `纯净IP`**: Use the 8 explicit Amazon retail `DOMAIN-SUFFIX` rules (never `geosite:amazon` / `Amazon.list`), so unrelated AWS/CloudFront CDN traffic is not siphoned onto self-hosted VPSes.
 5. **Rule ordering**: Keep `private-domain` / `private-ip` at the top, `steam-cn-domain` strictly above `games-domain`, and `MATCH,默认代理` last.
