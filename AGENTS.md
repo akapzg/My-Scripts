@@ -11,7 +11,6 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 | `ChinaGov.list` | Proxy rule list for mainland government/civic domains (referenced by `shadowrocket_rules.conf`) | Path frozen (subscription URL) |
 | `shadowrocket_rules.conf` | Shadowrocket configuration & routing rules (references `ChinaGov.list`) | Path frozen (subscription URL) |
 | `rules/nikki.yaml` | Unified OpenWrt Nikki (Mihomo) configuration (references `ChinaGov.list`) | Path frozen (subscription URL) |
-| `openwrt-docker-firewall-guide/` | OpenWrt Docker firewall deployment guide | Multi-file guide |
 | `skills/` | Agent skills (`bark-push`, `i-have-adhd`, `outlook-graph`) | Skill packages |
 | `docs/` | Per-project maintenance & handoff docs | Active docs |
 
@@ -25,7 +24,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 ## Placement Policy for New Scripts & Assets
 
 - **New single-file scripts** (`.user.js`, `.sh`, `.py`): place under `scripts/<name>.<ext>`.
-- **New multi-file mini-projects or guides**: create a dedicated folder `<project-name>/` (matching `openwrt-docker-firewall-guide/`).
+- **New multi-file mini-projects or guides**: create a dedicated folder `<project-name>/`.
 - **New proxy rule files** (`.list`, `.conf`, `.yaml`): place under `rules/<name>.<ext>`.
 - **New Agent skills**: place under `skills/<skill-name>/SKILL.md`.
 - **New maintenance docs**: place under `docs/<project-name>.md` only for actively maintained or complex projects; one-off scripts should document usage in header comments.
