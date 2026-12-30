@@ -91,18 +91,3 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 4. **Keep `Amazon` rule-set out of `纯净IP`**: Use the 8 explicit Amazon retail `DOMAIN-SUFFIX` rules (never `geosite:amazon` / `Amazon.list`), so unrelated AWS/CloudFront CDN traffic is not siphoned onto self-hosted VPSes.
 5. **Rule ordering**: Keep `private-domain` / `private-ip` at the top, `steam-cn-domain` strictly above `games-domain`, and `MATCH,默认代理` last.
 6. **Post-push CDN cache**: Wait up to 5 minutes (`raw.githubusercontent.com` `max-age=300`) before updating the subscription in Nikki.
-
-## 6. Sub-Store Cloudflare Template (`rules/substore-mihomo.yaml`)
-
-- **Raw URL**: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/rules/substore-mihomo.yaml`
-- **Target**: `mihomo` (also works for Clash Verge / Stash; Shadowrocket exports raw node URIs only and should continue subscribing to `shadowrocket_rules.conf`).
-- **Why a separate template from `rules/nikki.yaml`**:
-  - Sub-Store Cloudflare (`v1.3.1`) expands `filter` server-side and strips the `filter` field while keeping `include-all: true` and ignoring `exclude-filter`. Using `rules/nikki.yaml` directly would inject every node into every region pool.
-  - Sub-Store Cloudflare's `compileRegex` only parses a leading `(?i)` and runs V8 JS `RegExp`, so inline `(?i:...)` fails. `rules/substore-mihomo.yaml` omits `proxies` / `include-all` / `exclude-filter` and uses pure JS `RegExp` filters instead.
-  - Sub-Store outputs only `mixed-port`, `allow-lan`, `mode`, `log-level`, `dns`, `sniffer`, `proxies`, `proxy-groups`, `rule-providers`, and `rules`. On OpenWrt Nikki, Nikki's defaults/Mixin supply `tproxy-port`, `ipv6`, `store-selected`, and private LAN domains.
-- **Import steps**:
-  1. Download `rules/substore-mihomo.yaml`.
-  2. In Sub-Store Cloudflare, open **设置 → 规则模板 → 文件导入** and select the file (target: `mihomo`), then save.
-  3. Bind the template to your collection and copy the generated `mihomo` subscription link into Nikki / Clash Verge / Stash.
-- **Sync rule**: Whenever editing routing rules, `rule-providers`, or `proxy-groups` in `rules/nikki.yaml`, apply the matching change to `rules/substore-mihomo.yaml` (keeping `filter` syntax V8 JS-compatible).
-
