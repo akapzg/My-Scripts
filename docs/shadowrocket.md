@@ -5,10 +5,11 @@
 - **Target files** (paths frozen — do not move or rename):
   - `shadowrocket_rules.conf` (`update-url`: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/shadowrocket_rules.conf`).
   - `ChinaGov.list` (referenced by `shadowrocket_rules.conf` via `https://raw.githubusercontent.com/akapzg/My-Scripts/main/ChinaGov.list`).
+  - `rules/RiskControl.list` (shared with `rules/nikki.yaml`, referenced via `https://raw.githubusercontent.com/akapzg/My-Scripts/main/rules/RiskControl.list`).
 - **Required release workflow**:
   1. Inspect `git status --short` and `git diff` before editing or committing.
   2. Verify `[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`, `[Host]`, `[URL Rewrite]`, `[MITM]` headers remain intact, regex filters are valid, and `[Proxy]` contains **only** comments (no secrets or nodes).
-  3. Stage **only** the files modified for the current task (`shadowrocket_rules.conf` and/or `ChinaGov.list`).
+  3. Stage **only** the files modified for the current task (`shadowrocket_rules.conf`, `ChinaGov.list`, and/or `rules/RiskControl.list`).
   4. Commit and push to `origin main`.
 - **Post-push CDN cache notice**:
   - `raw.githubusercontent.com` returns `Cache-Control: max-age=300` (5-minute cache).
@@ -20,7 +21,7 @@
   - `[Proxy]` stays empty/comment-only; subscription links and self-hosted nodes live exclusively in the user's Shadowrocket client.
 - **Three-track `[Proxy Group]` design (two layers)**:
   - **Top layer (11 `select` business groups, ordered by usage frequency)**:
-    - **核心高频**: `默认代理` (defaults to `延迟最低`, placed first with `select=0`; includes `DIRECT` for one-tap overseas/travel mode), `AI`, `纯净IP` (both default to `自建节点` via `select=0`; high IP-purity, latency-tolerant services: `PayPal`, `Amazon` retail domains, `Reddit`, plus AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`, and future bank/PT domains).
+    - **核心高频**: `默认代理` (defaults to `延迟最低`, placed first with `select=0`; includes `DIRECT` for one-tap overseas/travel mode), `AI`, `风控服务` (both default to `自建节点` via `select=0`; high IP-purity, latency-tolerant services: `PayPal`, `Reddit`, plus shared `rules/RiskControl.list` covering `Amazon` retail domains and AU banking/shopping/gov `DOMAIN-SUFFIX` rules for `Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`).
     - **影音娱乐**: `YouTube`, `流媒体` (`Netflix`, `Disney+`, `Max`, `Spotify`), `TikTok` (all default to `默认代理` via `select=0`; `TikTok` also includes `DIRECT` for travel mode).
     - **回国服务 (default `DIRECT`)**: `政务服务` (fallback option `大陆节点`), `哔哩哔哩`.
     - **低频默认**: `苹果服务` (default `DIRECT`), `微软服务`, `游戏平台` (both default to `默认代理` via `select=0`).
@@ -32,7 +33,7 @@
   - Note: all `select` business groups except `哔哩哔哩` and `政务服务` include `自建节点` as an option.
 - **Blacklist fallback `[Rule]` funnel (top-to-bottom, first match wins)**:
   1. **LAN & government priority**: `iab0x00/ProxyRules` `LAN.txt` + `DOMAIN-SUFFIX,ts.net` + `DOMAIN-SUFFIX,home.arpa` `-> DIRECT`, `ChinaGov.list -> 政务服务`.
-  2. **自建纯净轨**: `iab0x00/ProxyRules` `AI.txt -> AI`, `Repcz/Tool` `PayPal.list` / `Reddit.list` + Amazon retail `DOMAIN-SUFFIX` rules + AU banking/shopping/gov `DOMAIN-SUFFIX` rules (`Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`) `-> 纯净IP`.
+  2. **自建纯净轨**: `iab0x00/ProxyRules` `AI.txt -> AI`, `Repcz/Tool` `PayPal.list` / `Reddit.list` + shared `rules/RiskControl.list` (Amazon retail + AU banking/shopping/gov domains) `-> 风控服务`.
   3. **机场高速轨 & mixed services**: `Repcz/Tool` `Netflix.list` / `Disney.list` / `HBO.list` (plus `litix.io`, `discomax.com`, `brightline.tv`) / `Spotify.list -> 流媒体`, `YouTube.list -> YouTube`, `TikTok.list -> TikTok`, `ACL4SSR/ACL4SSR` `SteamCN.list -> DIRECT` (above `Game.list`), `Game.list -> 游戏平台`, `Github.list -> 默认代理`, `Microsoft.list -> 微软服务`, `Apple.list -> 苹果服务`, `Bilibili.list -> 哔哩哔哩`.
   4. **Domestic direct fallback**: `iab0x00/ProxyRules` `cn_domain.txt -> DIRECT`, `GEOIP,CN,DIRECT`.
   5. **Final catch-all**: `FINAL,默认代理` (absorbs Telegram, WhatsApp, Google, Twitter, Facebook, etc. with auto-failover via `延迟最低`).
@@ -44,7 +45,7 @@
 
 1. **Defaulting a `select` group to a sub-group**:
    - In Shadowrocket, `policy-select-name` does **not** reliably match sub-group names and silently falls back to index `0` on config update.
-   - To default a `select` group to a sub-group (`默认代理 -> 延迟最低`, `AI/纯净IP -> 自建节点`, `流媒体/YouTube/TikTok/微软服务/游戏平台 -> 默认代理`), place that sub-group **first** in the candidate list and use `select=0` instead of `policy-select-name`.
+   - To default a `select` group to a sub-group (`默认代理 -> 延迟最低`, `AI/风控服务 -> 自建节点`, `流媒体/YouTube/TikTok/微软服务/游戏平台 -> 默认代理`), place that sub-group **first** in the candidate list and use `select=0` instead of `policy-select-name`.
 2. **Self-hosted vs. airport node isolation & flat `延迟最低`**:
    - `延迟最低` uses a flat combined `policy-regex-filter` (`(?i:^self-)` + SG + JP + TW; HK excluded so `TikTok` can safely default to `默认代理`) rather than nested `url-test` groups for Shadowrocket compatibility.
    - `自建节点` uses `select` with `policy-regex-filter=(?i)^self-` (manual selection among all self-hosted nodes prefixed with `self-`, case-insensitive, so region-sensitive services do not auto-flap when traveling).
@@ -64,7 +65,7 @@
    - Keep `SteamCN.list,DIRECT` strictly **above** `Game.list,游戏平台` so domestic Steam downloads do not consume proxy traffic.
    - Do **not** revert to `blackmatrix7/ios_rule_script` (archived 2026-10-27).
    - Do **not** use `Repcz/Tool`'s `Lan.list` (its `IP-CIDR`/`IP-CIDR6` entries omit `no-resolve`, which would cause DNS leaks at the top of `[Rule]`) or `Repcz/Tool`'s `ChinaDomain.list` (contains `tiktok.com` and `USER-AGENT,TikTok*`).
-   - Do **not** use an `Amazon.list` under `纯净IP` that bundles `cloudfront.net`, `amazonaws.com`, or AWS `IP-CIDR` ranges — keep the explicit Amazon retail `DOMAIN-SUFFIX` rules inline.
+   - Do **not** use an `Amazon.list` under `风控服务` that bundles `cloudfront.net`, `amazonaws.com`, or AWS `IP-CIDR` ranges — keep the explicit Amazon retail `DOMAIN-SUFFIX` rules in `rules/RiskControl.list`.
    - Keep total remote rule count compact to stay well inside iOS's 50MB NetworkExtension memory limit.
    - Do **not** re-add rule-sets already covered by `Game.list` (`Sony`, `Nintendo`, `Epic`, `Steam`) or `cn_domain.txt` (`NetEaseMusic`, `Baidu`, `DouBan`, `WeChat`, `Sina`, `Zhihu`, `XiaoHongShu`, `DouYin` when routed to `DIRECT`), and avoid re-adding default-proxy groups (`Google`, `Facebook`, `Twitter`, `Telegram`, `Global`) that are intentionally absorbed by `FINAL,默认代理`.
 6. **Apple Continuity / Universal Clipboard & iCloud protection**:

@@ -1,0 +1,40 @@
+# ==============================================================
+# 高风控服务规则集 (RiskControl.list)
+# 作用: 对 IP 纯净度敏感、需固定走自建或本地直连的金融、电商与本地服务
+# 适用于: shadowrocket_rules.conf 与 rules/nikki.yaml 共用（路由至 风控服务）
+# 注意: 公开仓库仅维护通用公共域名，私密站点或内网域名请放本地模块 / Mixin
+# ==============================================================
+
+# ----------------- 1. 亚马逊商城 -----------------
+# 不用 Amazon.list / geosite:amazon，避免把全网 CloudFront / AWS 流量吸到自建
+DOMAIN-SUFFIX,amazon.com
+DOMAIN-SUFFIX,amazon.com.au
+DOMAIN-SUFFIX,amazon.co.jp
+DOMAIN-SUFFIX,amazon.co.uk
+DOMAIN-SUFFIX,media-amazon.com
+DOMAIN-SUFFIX,ssl-images-amazon.com
+DOMAIN-SUFFIX,images-amazon.com
+DOMAIN-SUFFIX,amzn.to
+
+# ----------------- 2. 跨境支付与澳洲银行 -----------------
+DOMAIN-SUFFIX,wise.com
+DOMAIN-SUFFIX,transferwise.com
+DOMAIN-SUFFIX,ing.com.au
+DOMAIN-SUFFIX,ingdirect.com.au
+DOMAIN-SUFFIX,anz.com
+DOMAIN-SUFFIX,anz.com.au
+DOMAIN-SUFFIX,anzplus.com
+DOMAIN-SUFFIX,commbank.com.au
+DOMAIN-SUFFIX,nab.com.au
+DOMAIN-SUFFIX,westpac.com.au
+
+# ----------------- 3. 澳洲本地购物、邮局与政务 -----------------
+DOMAIN-SUFFIX,coles.com.au
+DOMAIN-SUFFIX,colesgroup.com.au
+DOMAIN-SUFFIX,colesonline.com.au
+DOMAIN-SUFFIX,flybuys.com.au
+DOMAIN-SUFFIX,woolworths.com.au
+DOMAIN-SUFFIX,everyday.com.au
+DOMAIN-SUFFIX,everydayrewards.com.au
+DOMAIN-SUFFIX,auspost.com.au
+DOMAIN-SUFFIX,gov.au

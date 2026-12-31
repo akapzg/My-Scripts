@@ -11,6 +11,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 | `ChinaGov.list` | Proxy rule list for mainland government/civic domains (referenced by `shadowrocket_rules.conf`) | Path frozen (subscription URL) |
 | `shadowrocket_rules.conf` | Shadowrocket configuration & routing rules (references `ChinaGov.list`) | Path frozen (subscription URL) |
 | `rules/nikki.yaml` | Unified OpenWrt Nikki (Mihomo) configuration (references `ChinaGov.list`) | Path frozen (subscription URL) |
+| `rules/RiskControl.list` | Shared high-risk-control domains (Amazon retail, AU banking/shopping/gov; referenced by `shadowrocket_rules.conf` & `rules/nikki.yaml`) | Path frozen (subscription URL) |
 | `skills/` | Agent skills (`bark-push`, `i-have-adhd`, `outlook-graph`) | Skill packages |
 | `docs/` | Per-project maintenance & handoff docs | Active docs |
 
@@ -33,7 +34,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 ## On-Demand Project Docs
 
 - Before editing `Bing-Rewards-Script.user.js`, read [`docs/bing-rewards.md`](docs/bing-rewards.md).
-- Before editing `shadowrocket_rules.conf` or `ChinaGov.list`, read [`docs/shadowrocket.md`](docs/shadowrocket.md).
+- Before editing `shadowrocket_rules.conf`, `ChinaGov.list`, or `rules/RiskControl.list`, read [`docs/shadowrocket.md`](docs/shadowrocket.md).
 - Before editing `rules/nikki.yaml`, read [`docs/nikki.md`](docs/nikki.md).
 - Before editing `youtube-immersive-enhancer.user.js`, read [`docs/youtube-immersive-enhancer.md`](docs/youtube-immersive-enhancer.md).
 - For all other files, follow the file's own header comments and conventions.

@@ -4,8 +4,9 @@
 
 - **Unified config** (path frozen once published):
   - `rules/nikki.yaml`: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/rules/nikki.yaml`
-- **Shared ruleset** (reused with Shadowrocket):
+- **Shared rulesets** (reused with Shadowrocket, paths frozen once published):
   - `ChinaGov.list`: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/ChinaGov.list`
+  - `rules/RiskControl.list`: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/rules/RiskControl.list`
 - **Design**: Mirror of `shadowrocket_rules.conf`'s 3-track / 11-business-group / 9-node-pool architecture, adapted for OpenWrt `nikki` (`TPROXY` + firewall DNS hijack + `direct-nameserver: [system]`) using low-memory MetaCubeX `.mrs` binary rule-providers.
 - **Public repo hygiene**: Keep `proxies: []`, leave `proxy-providers` commented out, and never commit airport subscriptions, self-hosted node addresses/keys, or personal LAN domains.
 
@@ -74,7 +75,7 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 | `默认代理` | `延迟最低` (`self-*` + SG + JP + TW; no HK) | `DIRECT` |
 | `TikTok` | `默认代理` | Follow `默认代理` (`DIRECT`) |
 | `AI` | `自建节点` (clean self-hosted IP) | `DIRECT` (switch to US/JP/HK if needed) |
-| `纯净IP` | `自建节点` (PayPal, Amazon retail, Reddit, AU banks/groceries/`gov.au`) | `DIRECT` (local residential IP) |
+| `风控服务` | `自建节点` (PayPal, Reddit, shared `rules/RiskControl.list`) | `DIRECT` (local residential IP) |
 | `流媒体` | `默认代理` (switch region as needed) | `默认代理` or pick region |
 | `政务服务` | `DIRECT` | `大陆节点` (when accessing CN gov sites) |
 | `哔哩哔哩` | `DIRECT` | `DIRECT` or `大陆节点` (for CN-locked videos) |
@@ -89,6 +90,6 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
    - Use letter-only boundaries `(^|[^A-Za-z])CODE([^A-Za-z]|$)` (and `(^|[^a-z])au([^a-z]|$)` / `(^|[^a-z])cn([^a-z]|$)`) so numbered names like `AU01`/`CN01`/`HK01` match while uppercase words like `PLUS`/`NETWORK`/`CUSTOM`/`AUTO`/`CNN` do not.
 2. **Flat `延迟最低`**: Combine `(?i:^self-)` + SG + JP + TW (HK excluded so `TikTok` can safely default to `默认代理`) in one `filter` string instead of nesting `url-test` groups.
 3. **DNS loop prevention**: `direct-nameserver: [system]` relies on Nikki's `nftables` bypass for `dnsmasq`. Never point `dnsmasq` upstream to Mihomo `:1053` simultaneously.
-4. **Keep `Amazon` rule-set out of `纯净IP`**: Use the 8 explicit Amazon retail `DOMAIN-SUFFIX` rules (never `geosite:amazon` / `Amazon.list`), so unrelated AWS/CloudFront CDN traffic is not siphoned onto self-hosted VPSes.
+4. **Keep `Amazon` rule-set out of `风控服务`**: Keep the 8 explicit Amazon retail `DOMAIN-SUFFIX` rules in `rules/RiskControl.list` (never `geosite:amazon` / `Amazon.list`), so unrelated AWS/CloudFront CDN traffic is not siphoned onto self-hosted VPSes.
 5. **Rule ordering**: Keep `private-domain` / `private-ip` at the top, `steam-cn-domain` strictly above `games-domain`, and `MATCH,默认代理` last.
 6. **Post-push CDN cache**: Wait up to 5 minutes (`raw.githubusercontent.com` `max-age=300`) before updating the subscription in Nikki.

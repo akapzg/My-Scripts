@@ -144,7 +144,7 @@ proxy-groups:
       - 澳洲节点
       - 美国节点
 
-  - name: 纯净IP
+  - name: 风控服务
     type: select
     proxies:
       - 自建节点
@@ -332,7 +332,7 @@ proxy-groups:
     exclude-filter: "(?i)^self-"
 
 # --------------------------------------------------------------
-# 规则集（20 个 MetaCubeX .mrs 二进制规则集 + 1 个共享 ChinaGov.list）
+# 规则集（20 个 MetaCubeX .mrs 二进制规则集 + 2 个共享规则集：ChinaGov.list / RiskControl.list）
 # --------------------------------------------------------------
 rule-providers:
   private-domain:
@@ -357,6 +357,14 @@ rule-providers:
     format: text
     url: https://raw.githubusercontent.com/akapzg/My-Scripts/main/ChinaGov.list
     path: ./rule_provider/china-gov.list
+    interval: 86400
+
+  risk-control:
+    type: http
+    behavior: classical
+    format: text
+    url: https://raw.githubusercontent.com/akapzg/My-Scripts/main/rules/RiskControl.list
+    path: ./rule_provider/risk-control.list
     interval: 86400
 
   ai-domain:
@@ -512,39 +520,11 @@ rules:
   - RULE-SET,private-ip,DIRECT,no-resolve
   - RULE-SET,china-gov,政务服务
 
-  # 2. 自建纯净轨（对 IP 纯净度敏感、对延迟不敏感）
+  # 2. 自建纯净轨（对 IP 纯净度敏感、对延迟不敏感；通用银行/购物域名维护在 rules/RiskControl.list）
   - RULE-SET,ai-domain,AI
-  - RULE-SET,paypal-domain,纯净IP
-  # 亚马逊商城（不用 Amazon 规则集，避免把全网 CloudFront / AWS 流量吸到自建）
-  - DOMAIN-SUFFIX,amazon.com,纯净IP
-  - DOMAIN-SUFFIX,amazon.com.au,纯净IP
-  - DOMAIN-SUFFIX,amazon.co.jp,纯净IP
-  - DOMAIN-SUFFIX,amazon.co.uk,纯净IP
-  - DOMAIN-SUFFIX,media-amazon.com,纯净IP
-  - DOMAIN-SUFFIX,ssl-images-amazon.com,纯净IP
-  - DOMAIN-SUFFIX,images-amazon.com,纯净IP
-  - DOMAIN-SUFFIX,amzn.to,纯净IP
-  - RULE-SET,reddit-domain,纯净IP
-  # 澳洲银行、本地购物与政务（需澳洲纯净 IP）
-  - DOMAIN-SUFFIX,wise.com,纯净IP
-  - DOMAIN-SUFFIX,transferwise.com,纯净IP
-  - DOMAIN-SUFFIX,ing.com.au,纯净IP
-  - DOMAIN-SUFFIX,ingdirect.com.au,纯净IP
-  - DOMAIN-SUFFIX,anz.com,纯净IP
-  - DOMAIN-SUFFIX,anz.com.au,纯净IP
-  - DOMAIN-SUFFIX,anzplus.com,纯净IP
-  - DOMAIN-SUFFIX,commbank.com.au,纯净IP
-  - DOMAIN-SUFFIX,nab.com.au,纯净IP
-  - DOMAIN-SUFFIX,westpac.com.au,纯净IP
-  - DOMAIN-SUFFIX,coles.com.au,纯净IP
-  - DOMAIN-SUFFIX,colesgroup.com.au,纯净IP
-  - DOMAIN-SUFFIX,colesonline.com.au,纯净IP
-  - DOMAIN-SUFFIX,flybuys.com.au,纯净IP
-  - DOMAIN-SUFFIX,woolworths.com.au,纯净IP
-  - DOMAIN-SUFFIX,everyday.com.au,纯净IP
-  - DOMAIN-SUFFIX,everydayrewards.com.au,纯净IP
-  - DOMAIN-SUFFIX,auspost.com.au,纯净IP
-  - DOMAIN-SUFFIX,gov.au,纯净IP
+  - RULE-SET,paypal-domain,风控服务
+  - RULE-SET,reddit-domain,风控服务
+  - RULE-SET,risk-control,风控服务
 
   # 3. 机场高速轨与国内外混合服务（SteamCN 必须在 games 之上）
   - RULE-SET,netflix-domain,流媒体
