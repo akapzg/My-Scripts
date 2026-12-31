@@ -71,7 +71,7 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 
 | Group | Mainland China Router (default out of the box) | Overseas Router (flip once in dashboard) |
 | --- | --- | --- |
-| `默认代理` | `自动优选` (`self-*` + SG + JP + TW; no HK) | `DIRECT` |
+| `默认代理` | `延迟最低` (`self-*` + SG + JP + TW; no HK) | `DIRECT` |
 | `TikTok` | `默认代理` | Follow `默认代理` (`DIRECT`) |
 | `AI` | `自建节点` (clean self-hosted IP) | `DIRECT` (switch to US/JP/HK if needed) |
 | `纯净IP` | `自建节点` (PayPal, Amazon retail, Reddit, AU banks/groceries/`gov.au`) | `DIRECT` (local residential IP) |
@@ -83,10 +83,11 @@ With `profile.store-selected: true`, both routers subscribe to the **same** `rul
 ## 5. Invariants & Pitfalls
 
 1. **Go RE2 regex compatibility**: Mihomo uses Go's RE2 engine, which does **not** support lookaheads (`(?!...)`) or lookbehinds (`(?<!...)`). Always use `filter` + `exclude-filter` instead:
+   - `自建节点` uses `type: select` with `filter: "(?i)^self-"` so region-sensitive services can be pinned manually without auto-flapping when traveling.
    - All 6 airport region pools (`香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点`) exclude `(?i)^self-` via `exclude-filter`.
    - `大陆节点` excludes `(?i)CN2` via `exclude-filter`.
-   - In YAML double-quoted strings, write `\\b` so YAML parses literal `\b` for RE2.
-2. **Flat `自动优选`**: Combine `(?i:^self-)` + SG + JP + TW (HK excluded so `TikTok` can safely default to `默认代理`) in one `filter` string instead of nesting `url-test` groups.
+   - Use letter-only boundaries `(^|[^A-Za-z])CODE([^A-Za-z]|$)` (and `(^|[^a-z])au([^a-z]|$)` / `(^|[^a-z])cn([^a-z]|$)`) so numbered names like `AU01`/`CN01`/`HK01` match while uppercase words like `PLUS`/`NETWORK`/`CUSTOM`/`AUTO`/`CNN` do not.
+2. **Flat `延迟最低`**: Combine `(?i:^self-)` + SG + JP + TW (HK excluded so `TikTok` can safely default to `默认代理`) in one `filter` string instead of nesting `url-test` groups.
 3. **DNS loop prevention**: `direct-nameserver: [system]` relies on Nikki's `nftables` bypass for `dnsmasq`. Never point `dnsmasq` upstream to Mihomo `:1053` simultaneously.
 4. **Keep `Amazon` rule-set out of `纯净IP`**: Use the 8 explicit Amazon retail `DOMAIN-SUFFIX` rules (never `geosite:amazon` / `Amazon.list`), so unrelated AWS/CloudFront CDN traffic is not siphoned onto self-hosted VPSes.
 5. **Rule ordering**: Keep `private-domain` / `private-ip` at the top, `steam-cn-domain` strictly above `games-domain`, and `MATCH,默认代理` last.
