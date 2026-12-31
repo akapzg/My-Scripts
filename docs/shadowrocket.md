@@ -31,10 +31,10 @@
     - 6 airport region groups (`url-test`): `香港节点`, `台湾节点`, `日本节点`, `新加坡节点`, `澳洲节点`, `美国节点` (all exclude `^self-`).
   - Note: all `select` business groups except `哔哩哔哩` and `政务服务` include `自建节点` as an option.
 - **Blacklist fallback `[Rule]` funnel (top-to-bottom, first match wins)**:
-  1. **LAN & government priority**: `Lan.list -> DIRECT`, `ChinaGov.list -> 政务服务`.
-  2. **自建纯净轨**: `AI.txt -> AI`, `PayPal.list` / `Reddit.list` + Amazon retail `DOMAIN-SUFFIX` rules + AU banking/shopping/gov `DOMAIN-SUFFIX` rules (`Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`) `-> 纯净IP`.
-  3. **机场高速轨 & mixed services**: `Netflix` / `Disney` / `Max` (`litix.io`, `discomax.com`, `brightline.tv`, `HBO.list`) / `Spotify -> 流媒体`, `YouTube -> YouTube`, `TikTok -> TikTok`, `SteamCN -> DIRECT` (above `Game.list`), `Game -> 游戏平台`, `GitHub -> 默认代理`, `Microsoft -> 微软服务`, `Apple.list` + `Apple_Domain.list` (`DOMAIN-SET`) `-> 苹果服务`, `BiliBili -> 哔哩哔哩`.
-  4. **Domestic direct fallback**: `China.list` + `China_Domain.list` (`DOMAIN-SET`) `-> DIRECT`, `GEOIP,CN,DIRECT`.
+  1. **LAN & government priority**: `iab0x00/ProxyRules` `LAN.txt` + `DOMAIN-SUFFIX,ts.net` + `DOMAIN-SUFFIX,home.arpa` `-> DIRECT`, `ChinaGov.list -> 政务服务`.
+  2. **自建纯净轨**: `iab0x00/ProxyRules` `AI.txt -> AI`, `Repcz/Tool` `PayPal.list` / `Reddit.list` + Amazon retail `DOMAIN-SUFFIX` rules + AU banking/shopping/gov `DOMAIN-SUFFIX` rules (`Wise`, `ING`, `ANZ`, Big 4 AU banks, `Coles`/`Flybuys`, `Woolworths`/`Everyday`, `AusPost`, `gov.au`) `-> 纯净IP`.
+  3. **机场高速轨 & mixed services**: `Repcz/Tool` `Netflix.list` / `Disney.list` / `HBO.list` (plus `litix.io`, `discomax.com`, `brightline.tv`) / `Spotify.list -> 流媒体`, `YouTube.list -> YouTube`, `TikTok.list -> TikTok`, `ACL4SSR/ACL4SSR` `SteamCN.list -> DIRECT` (above `Game.list`), `Game.list -> 游戏平台`, `Github.list -> 默认代理`, `Microsoft.list -> 微软服务`, `Apple.list -> 苹果服务`, `Bilibili.list -> 哔哩哔哩`.
+  4. **Domestic direct fallback**: `iab0x00/ProxyRules` `cn_domain.txt -> DIRECT`, `GEOIP,CN,DIRECT`.
   5. **Final catch-all**: `FINAL,默认代理` (absorbs Telegram, WhatsApp, Google, Twitter, Facebook, etc. with auto-failover via `自动优选`).
 - **Special handling**:
   - `[Host]` pins `*.apple.com` and `*.icloud.com` to `server:system` for optimal domestic Apple CDN selection.
@@ -58,12 +58,14 @@
    - Keep `dns-direct-system = true` so `DIRECT` domain rules use the current network/router DHCP DNS (preserving LAN router overrides and optimal local CDN selection).
    - Keep plain UDP resolvers in `fallback-dns-server` (`223.5.5.5,119.29.29.29,system`).
    - Never mix plain UDP IPs into `dns-server` — UDP almost always wins the race and defeats DoH.
-5. **Rule order, split `DOMAIN-SET`s & iOS 50MB NetworkExtension memory limit**:
-   - Keep `Lan.list,DIRECT` at the very top of active `[Rule]` entries.
+5. **Rule order, active upstreams & iOS 50MB NetworkExtension memory limit**:
+   - Keep `LAN.txt,DIRECT` (+ `DOMAIN-SUFFIX,ts.net,DIRECT`, `DOMAIN-SUFFIX,home.arpa,DIRECT`) at the very top of active `[Rule]` entries.
    - Keep `SteamCN.list,DIRECT` strictly **above** `Game.list,游戏平台` so domestic Steam downloads do not consume proxy traffic.
-   - Split `blackmatrix7` Shadowrocket rule-sets (`Apple`, `China`) only keep non-domain rules in `.list`; **always** pair `RULE-SET` (`.list`) with `DOMAIN-SET` (`_Domain.list`) for those two so domain matching is complete while staying low-memory.
-   - Do **not** use `blackmatrix7/Amazon/Amazon.list` under `纯净IP` — it bundles `cloudfront.net`, `amazonaws.com`, and 15 AWS `IP-CIDR` ranges that siphon unrelated CDN traffic onto self-hosted VPSes; use the explicit Amazon retail `DOMAIN-SUFFIX` rules instead.
-   - Do **not** re-add rule-sets already covered by `Game.list` (`Sony`, `Nintendo`, `Epic`, `Steam`) or `China.list` (`NetEaseMusic`, `Baidu`, `DouBan`, `WeChat`, `Sina`, `Zhihu`, `XiaoHongShu`, `DouYin` when routed to `DIRECT`), and avoid re-adding default-proxy groups (`Google`, `Facebook`, `Twitter`, `Telegram`, `Global`) that are intentionally absorbed by `FINAL,默认代理`.
+   - Do **not** revert to `blackmatrix7/ios_rule_script` (archived 2026-10-27).
+   - Do **not** use `Repcz/Tool`'s `Lan.list` (its `IP-CIDR`/`IP-CIDR6` entries omit `no-resolve`, which would cause DNS leaks at the top of `[Rule]`) or `Repcz/Tool`'s `ChinaDomain.list` (contains `tiktok.com` and `USER-AGENT,TikTok*`).
+   - Do **not** use an `Amazon.list` under `纯净IP` that bundles `cloudfront.net`, `amazonaws.com`, or AWS `IP-CIDR` ranges — keep the explicit Amazon retail `DOMAIN-SUFFIX` rules inline.
+   - Keep total remote rule count compact to stay well inside iOS's 50MB NetworkExtension memory limit.
+   - Do **not** re-add rule-sets already covered by `Game.list` (`Sony`, `Nintendo`, `Epic`, `Steam`) or `cn_domain.txt` (`NetEaseMusic`, `Baidu`, `DouBan`, `WeChat`, `Sina`, `Zhihu`, `XiaoHongShu`, `DouYin` when routed to `DIRECT`), and avoid re-adding default-proxy groups (`Google`, `Facebook`, `Twitter`, `Telegram`, `Global`) that are intentionally absorbed by `FINAL,默认代理`.
 6. **Apple Continuity / Universal Clipboard & iCloud protection**:
    - Keep `skip-proxy` (`*.local`, RFC1918 ranges) and `tun-excluded-routes` (RFC1918, `169.254.0.0/16`, `224.0.0.0/4`, `ff02::fb/128`).
    - Keep `苹果服务` defaulting to `DIRECT` and `[Host]` `*.apple.com` / `*.icloud.com = server:system`.
