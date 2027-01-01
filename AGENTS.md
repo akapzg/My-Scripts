@@ -6,7 +6,7 @@ Repository index and maintenance guardrails for `akapzg/My-Scripts` (public GitH
 
 | Path | Purpose | Status |
 | --- | --- | --- |
-| `Bing-Rewards-Script.user.js` | Tampermonkey script for Microsoft Rewards (`v2.0.21`) | Path frozen (raw `@updateURL`) |
+| `Bing-Rewards-Script.user.js` | Tampermonkey script for Microsoft Rewards (`v2.0.22`) | Path frozen (raw `@updateURL`) |
 | `youtube-immersive-enhancer.user.js` | Tampermonkey script for YouTube playback & ad/UI cleanup (`v1.7.1`, PC & iPad Safari desktop mode) | Path frozen (raw `@updateURL`) |
 | `ChinaGov.list` | Proxy rule list for mainland government/civic domains (referenced by `shadowrocket_rules.conf`) | Path frozen (subscription URL) |
 | `shadowrocket_rules.conf` | Shadowrocket configuration & routing rules (references `ChinaGov.list`) | Path frozen (subscription URL) |

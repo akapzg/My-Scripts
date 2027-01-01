@@ -2,7 +2,7 @@
 
 ## 1. Overview & Release Checklist
 
-- **Target file**: `Bing-Rewards-Script.user.js` (current version: `v2.0.21`).
+- **Target file**: `Bing-Rewards-Script.user.js` (current version: `v2.0.22`).
 - **Update URL**: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/Bing-Rewards-Script.user.js` (do not move or rename).
 - **Required release workflow**:
   1. Bump `// @version` in the userscript header.
@@ -72,6 +72,11 @@ Microsoft Rewards (`/dashboard` and `/earn`) runs **Next.js App Router + React A
 5. **Browser popup & cookie requirement**:
    - Keep **Pop-ups blocked** (`Continue blocking`) so native `_blank` does not duplicate `GM_openInTab` tabs.
    - Allow **third-party cookies** on `rewards.bing.com` and `www.bing.com`.
+6. **React Aria press coordinates & Keep earning filtering** (`v2.0.22`):
+   - React Aria `usePress` (`data-react-aria-pressable="true"`) checks `isOverTarget(e, target)` on `pointerup` before firing `onPress` (`POST /earn` Server Action). `triggerReactPress` must scroll synchronously (`behavior: 'instant'`), compute bounding-rect center `clientX`/`clientY`, and pass `pointerId: 1`, `pointerType: 'mouse'`, `buttons`, and `detail: 1`.
+   - `runPressAndOpenTasks` re-resolves disconnected card elements after Next.js Server Action DOM updates.
+   - `isUnsupportedKeepEarningCard` filters out Bing Image Creator / AI wallpaper tasks (`form=airwpc`, `"Image Creator"`, `"Set as wallpaper"`).
+   - `appendChildTabHash` only appends `#rw_child=1` to `rewards.bing.com` URLs (`www.bing.com` / `cn.bing.com` child tabs already exit early via `isBingHost`).
 
 ## 5. Routine Maintenance SOP
 

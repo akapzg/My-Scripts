@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.21
+// @version      2.0.22
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -453,6 +453,9 @@
     const appendChildTabHash = href => {
         try {
             const url = new URL(href, location.origin);
+            if (url.hostname !== 'rewards.bing.com') {
+                return url.toString();
+            }
             const cleanHash = (url.hash || '').replace(/^#/, '');
             url.hash = cleanHash ? `${cleanHash}&rw_child=1` : 'rw_child=1';
             return url.toString();
@@ -524,7 +527,15 @@
 
     const triggerReactPress = (element, preventDefaultNavigation = false) => {
         if (!element) return;
-        element.scrollIntoView({ block: 'center' });
+        try {
+            element.scrollIntoView({ block: 'center', behavior: 'instant' });
+        } catch (_) {
+            element.scrollIntoView({ block: 'center' });
+        }
+
+        const rect = element.getBoundingClientRect();
+        const clientX = Math.round(rect.left + rect.width / 2);
+        const clientY = Math.round(rect.top + rect.height / 2);
 
         const preventOnce = e => {
             e.preventDefault();
@@ -533,30 +544,45 @@
             window.addEventListener('click', preventOnce, { once: true });
         }
 
-        const dispatchPair = (pointerType, mouseType) => {
-            if (typeof PointerEvent === 'function') {
-                element.dispatchEvent(new PointerEvent(pointerType, {
-                    bubbles: true,
-                    cancelable: true,
-                    isPrimary: true,
-                    button: 0,
-                }));
-            }
-            element.dispatchEvent(new MouseEvent(mouseType, {
-                bubbles: true,
-                cancelable: true,
-                button: 0,
-            }));
+        const basePointer = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            button: 0,
+            width: 1,
+            height: 1,
+            clientX,
+            clientY,
+            screenX: clientX,
+            screenY: clientY,
+        };
+        const baseMouse = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            view: window,
+            button: 0,
+            detail: 1,
+            clientX,
+            clientY,
+            screenX: clientX,
+            screenY: clientY,
         };
 
         try {
-            dispatchPair('pointerdown', 'mousedown');
-            dispatchPair('pointerup', 'mouseup');
-            element.dispatchEvent(new MouseEvent('click', {
-                bubbles: true,
-                cancelable: true,
-                button: 0,
-            }));
+            if (typeof PointerEvent === 'function') {
+                element.dispatchEvent(new PointerEvent('pointerdown', { ...basePointer, buttons: 1, pressure: 0.5 }));
+            }
+            element.dispatchEvent(new MouseEvent('mousedown', { ...baseMouse, buttons: 1 }));
+            if (typeof PointerEvent === 'function') {
+                element.dispatchEvent(new PointerEvent('pointerup', { ...basePointer, buttons: 0, pressure: 0 }));
+            }
+            element.dispatchEvent(new MouseEvent('mouseup', { ...baseMouse, buttons: 0 }));
+            element.dispatchEvent(new MouseEvent('click', { ...baseMouse, buttons: 0 }));
         } finally {
             if (preventDefaultNavigation) {
                 window.removeEventListener('click', preventOnce);
@@ -564,15 +590,28 @@
         }
     };
 
+    const isUnsupportedKeepEarningCard = ({ title, description, href }) => {
+        const text = `${title || ''} ${description || ''}`;
+        if (/bing image creator|image creator|set as wallpaper/i.test(text)) {
+            return true;
+        }
+        if (/[?&]form=airwpc\b/i.test(href || '')) {
+            return true;
+        }
+        return false;
+    };
+
     const collectActionableLinkElements = sectionName => {
         const section = findSection(sectionName);
         if (!section) return [];
         const links = section.querySelectorAll('[role="group"] a[href]');
         const items = [];
+        const isKeepEarning = sectionName.toLowerCase() === 'keep earning';
         for (const link of links) {
             if (!isCardActionable(link)) continue;
-            const { title, href } = getCardDetails(link);
+            const { title, description, href } = getCardDetails(link);
             if (!isAllowedBingUrl(href)) continue;
+            if (isKeepEarning && isUnsupportedKeepEarningCard({ title, description, href })) continue;
             items.push({ element: link, title: title || sectionName, href });
         }
         return items;
@@ -1194,7 +1233,7 @@
 
     // --- PHASE HANDLERS (TOP FRAME) ---
 
-    const runPressAndOpenTasks = async (typeLabel, items) => {
+    const runPressAndOpenTasks = async (typeLabel, items, sectionName = '') => {
         for (let i = 0; i < items.length; i++) {
             if (!loadState()) return false;
             const item = items[i];
@@ -1204,7 +1243,18 @@
                 delayText: 'Triggering task...',
             });
 
-            triggerReactPress(item.element, true);
+            let targetEl = item.element;
+            if ((!targetEl || !targetEl.isConnected) && sectionName) {
+                const fresh = collectActionableLinkElements(sectionName).find(
+                    c => c.title === item.title && c.href === item.href
+                );
+                if (fresh) {
+                    targetEl = fresh.element;
+                }
+            }
+            if (targetEl && targetEl.isConnected) {
+                triggerReactPress(targetEl, true);
+            }
             await sleep(1500);
             if (!loadState()) return false;
 
@@ -1237,6 +1287,7 @@
     };
 
     const runKeepEarningFromDom = async (state, keepEarningCards) => {
+        appendRunLog('keep', `KeepEarning=${keepEarningCards.length}${keepEarningCards.length ? ' [' + keepEarningCards.map(c => c.title).join(', ') + ']' : ''}`);
         if (keepEarningCards.length > 0) {
             markMasterTab(state.runId);
             state.phase = 'run_keep_earning';
@@ -1244,7 +1295,7 @@
             state.keepEarningTotal = keepEarningCards.length;
             saveState(state);
 
-            const completed = await runPressAndOpenTasks('Keep Earning', keepEarningCards);
+            const completed = await runPressAndOpenTasks('Keep Earning', keepEarningCards, 'keep earning');
             if (!completed || !loadState()) return;
         }
 
@@ -1335,7 +1386,7 @@
             latestState.dailySetTotal = dailySetCards.length;
             saveState(latestState);
 
-            const completed = await runPressAndOpenTasks('Daily Set', dailySetCards);
+            const completed = await runPressAndOpenTasks('Daily Set', dailySetCards, 'daily set');
             if (!completed || !loadState()) return;
         }
 
@@ -1475,7 +1526,6 @@
         if (!loadState()) return;
 
         const keepEarningCards = collectActionableLinkElements('keep earning');
-        appendRunLog('keep', `KeepEarning=${keepEarningCards.length}${keepEarningCards.length ? ' [' + keepEarningCards.map(c => c.title).join(', ') + ']' : ''}`);
 
         await runKeepEarningFromDom(state, keepEarningCards);
     };
