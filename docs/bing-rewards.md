@@ -2,7 +2,7 @@
 
 ## 1. Overview & Release Checklist
 
-- **Target file**: `Bing-Rewards-Script.user.js` (current version: `v2.0.22`).
+- **Target file**: `Bing-Rewards-Script.user.js` (current version: `v2.0.23`).
 - **Update URL**: `https://raw.githubusercontent.com/akapzg/My-Scripts/main/Bing-Rewards-Script.user.js` (do not move or rename).
 - **Required release workflow**:
   1. Bump `// @version` in the userscript header.

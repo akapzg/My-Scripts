@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microsoft Bing Rewards Script by AKAPZG
 // @namespace    https://github.com/AKAPZG
-// @version      2.0.22
+// @version      2.0.23
 // @description  Automatically completes Microsoft Rewards Daily Set, Explore on Bing, Keep Earning, daily searches, and Claim Points.
 // @author       AKAPZG
 // @license      MIT
@@ -548,7 +548,6 @@
             bubbles: true,
             cancelable: true,
             composed: true,
-            view: window,
             pointerId: 1,
             pointerType: 'mouse',
             isPrimary: true,
@@ -564,7 +563,6 @@
             bubbles: true,
             cancelable: true,
             composed: true,
-            view: window,
             button: 0,
             detail: 1,
             clientX,
